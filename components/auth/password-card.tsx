@@ -49,7 +49,7 @@ export default function PasswordCard() {
         <div className="flex items-start gap-3">
           <LockKeyhole size={18} className="mt-0.5 shrink-0 text-indigo-300" aria-hidden="true" />
           <div>
-            <p className="text-sm font-semibold text-white">Skip the magic link next time</p>
+            <p className="text-sm font-semibold text-white">Set a password for 1-click return access next time</p>
             <p className="mt-1 text-sm leading-6 text-slate-400">Set a password to sign in instantly whenever you return.</p>
           </div>
         </div>

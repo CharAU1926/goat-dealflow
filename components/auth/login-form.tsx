@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Loader2, LockKeyhole, Mail } from "lucide-react";
-import { requestMagicLink, signInWithGoogle, signInWithPassword } from "@/app/actions/auth";
+import { createPasswordAccount, requestMagicLink, signInWithGoogle, signInWithPassword } from "@/app/actions/auth";
 import { AgeGateLabel, ConsentCheckbox } from "@/components/auth/auth-shell";
 
 type LoginFormProps = { next: string | null; initialError: string; flag?: { startupId: string; campaign: string | null }; heading?: string; intro?: string };
@@ -10,13 +10,14 @@ type LoginFormProps = { next: string | null; initialError: string; flag?: { star
 const RESEND_COOLDOWN = 60;
 
 export default function LoginForm({ next, initialError, flag, heading = "Sign in to GOAT", intro = "Sign in with your password, a one-time email link, or Google." }: LoginFormProps) {
-  const [mode, setMode] = useState<"password" | "link">("password");
+  const [mode, setMode] = useState<"password" | "link" | "create">("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [error, setError] = useState(initialError);
-  const [pending, setPending] = useState<"google" | "email" | "password" | null>(null);
+  const [pending, setPending] = useState<"google" | "email" | "password" | "create" | null>(null);
   const [sentTo, setSentTo] = useState("");
   const [cooldown, setCooldown] = useState(0);
 
@@ -73,10 +74,34 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
     }
   }
 
-  function switchMode(next: "password" | "link") {
+  function switchMode(next: "password" | "link" | "create") {
     setMode(next);
+    setConfirm("");
     setError("");
     setSentTo("");
+  }
+
+  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) return setError("Enter a valid email address.");
+    if (password.length < 10) return setError("Use at least 10 characters for your password.");
+    if (password !== confirm) return setError("The two passwords don't match.");
+
+    setError("");
+    setPending("create");
+    try {
+      // On success the server action redirects, so a returned value is always a failure.
+      const response = await createPasswordAccount({ ...consent, email: trimmedEmail, password, confirm });
+      if (response && !response.success) {
+        setError(response.error);
+        setPending(null);
+      }
+    } catch (submissionError) {
+      console.error("Create password failed", submissionError);
+      setError("We couldn't create your account. Please try again.");
+      setPending(null);
+    }
   }
 
   async function handleMagicLink(event: React.FormEvent<HTMLFormElement>) {
@@ -128,13 +153,13 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
 
       <div role="tablist" aria-label="Sign-in method" className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-slate-950/60 p-1">
         {([["password", "Sign in with Password"], ["link", "Email me a Magic Link"]] as const).map(([value, label]) => (
-          <button key={value} type="button" role="tab" id={`tab-${value}`} aria-selected={mode === value} aria-controls="login-panel" onClick={() => switchMode(value)} className={`min-h-10 rounded-md px-2 text-xs font-semibold transition-colors ${mode === value ? "bg-emerald-400 text-slate-950" : "text-slate-400 hover:text-white"}`}>
+          <button key={value} type="button" role="tab" id={`tab-${value}`} aria-selected={(mode === "create" ? "password" : mode) === value} aria-controls="login-panel" onClick={() => switchMode(value)} className={`min-h-10 rounded-md px-2 text-xs font-semibold transition-colors ${(mode === "create" ? "password" : mode) === value ? "bg-emerald-400 text-slate-950" : "text-slate-400 hover:text-white"}`}>
             {label}
           </button>
         ))}
       </div>
 
-      <div id="login-panel" role="tabpanel" aria-labelledby={`tab-${mode}`}>
+      <div id="login-panel" role="tabpanel" aria-labelledby={`tab-${mode === "create" ? "password" : mode}`}>
       {mode === "password" ? (
         <form onSubmit={handlePassword} noValidate>
           <label className="relative flex min-h-12 items-center rounded-lg border border-white/10 bg-slate-950/60 transition-colors focus-within:border-emerald-400/60">
@@ -151,7 +176,33 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
             {pending === "password" ? <Loader2 size={16} className="animate-spin" /> : <ArrowUpRight size={16} />}
             {pending === "password" ? "Signing in" : "Sign in"}
           </button>
-          <p className="mt-3 text-xs leading-5 text-slate-500">New here, or no password yet? <button type="button" onClick={() => switchMode("link")} className="text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-emerald-300">Email me a magic link</button>, then set a password during setup.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            <button type="button" onClick={() => switchMode("create")} className="text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-emerald-300">First time logging in? Create your password</button>
+          </p>
+        </form>
+      ) : mode === "create" ? (
+        <form onSubmit={handleCreate} noValidate>
+          <p className="mb-3 text-xs leading-5 text-slate-400">Invited from the waitlist? Choose a password and you&apos;re straight in, with no email link needed.</p>
+          <label className="relative flex min-h-12 items-center rounded-lg border border-white/10 bg-slate-950/60 transition-colors focus-within:border-emerald-400/60">
+            <Mail className="ml-4 text-slate-500" size={17} aria-hidden="true" />
+            <span className="sr-only">Email address</span>
+            <input type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} placeholder="you@company.com" className="h-full w-full bg-transparent px-3 text-sm text-white outline-none placeholder:text-slate-600" aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
+          </label>
+          <label className="relative mt-3 flex min-h-12 items-center rounded-lg border border-white/10 bg-slate-950/60 transition-colors focus-within:border-emerald-400/60">
+            <LockKeyhole className="ml-4 text-slate-500" size={17} aria-hidden="true" />
+            <span className="sr-only">New password</span>
+            <input type="password" autoComplete="new-password" value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} placeholder="New password (10+ characters)" className="h-full w-full bg-transparent px-3 text-sm text-white outline-none placeholder:text-slate-600" aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
+          </label>
+          <label className="relative mt-3 flex min-h-12 items-center rounded-lg border border-white/10 bg-slate-950/60 transition-colors focus-within:border-emerald-400/60">
+            <LockKeyhole className="ml-4 text-slate-500" size={17} aria-hidden="true" />
+            <span className="sr-only">Confirm password</span>
+            <input type="password" autoComplete="new-password" value={confirm} onChange={(event) => { setConfirm(event.target.value); if (error) setError(""); }} placeholder="Confirm password" className="h-full w-full bg-transparent px-3 text-sm text-white outline-none placeholder:text-slate-600" aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
+          </label>
+          <button type="submit" disabled={locked} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-400 px-5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
+            {pending === "create" ? <Loader2 size={16} className="animate-spin" /> : <ArrowUpRight size={16} />}
+            {pending === "create" ? "Creating account" : "Create password and continue"}
+          </button>
+          <p className="mt-3 text-xs leading-5 text-slate-500">Already have a password? <button type="button" onClick={() => switchMode("password")} className="text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-emerald-300">Sign in</button></p>
         </form>
       ) : sentTo ? (
         <div role="status" className="rounded-xl border border-emerald-400/25 bg-emerald-400/8 p-4 text-sm text-emerald-100">

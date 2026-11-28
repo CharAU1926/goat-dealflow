@@ -7,6 +7,7 @@ import { CLOSED_BETA_MESSAGE } from "@/lib/waitlist";
 import { CONSENT_VERSION, canAccessBeta, USER_ROLES, consumeAuthIntent, destinationForRole, getOrigin, getProfile, resolvePostLoginPath, safeNextPath, setAuthIntent } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { getAdminClient } from "@/lib/supabase/admin";
 
 export type AuthActionResult = { success: true } | { success: false; error: string; retryAfter?: number };
 
@@ -87,6 +88,64 @@ export async function signInWithPassword(input: unknown): Promise<AuthActionResu
   // Consent given on this screen is recorded exactly as it is for magic-link and Google sign-in.
   const intent = { ageConfirmedAt: new Date().toISOString(), marketingOptIn, next: safeNextPath(next), flag };
   redirect(await resolvePostLoginPath(supabase, data.user, intent));
+}
+
+const createPasswordSchema = consentSchema.extend({
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address.")),
+  password: z.string().min(10, "Use at least 10 characters.").max(72, "Use at most 72 characters."),
+  confirm: z.string(),
+}).refine((value) => value.password === value.confirm, { message: "The two passwords don't match.", path: ["confirm"] });
+
+// First-time access for invited users: creates the account with a password and signs in immediately,
+// with no magic-link round trip. Only emails that pass the closed-beta gate and have NO existing account
+// can use it, so it can never be used to overwrite someone else's password.
+export async function createPasswordAccount(input: unknown): Promise<AuthActionResult> {
+  const parsed = createPasswordSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const { email, password, marketingOptIn, next, flag } = parsed.data;
+
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const limits = [rateLimit(`create-password:email:${email}`, 5, TEN_MINUTES), rateLimit(`create-password:ip:${ip}`, 10, TEN_MINUTES)];
+  const blocked = limits.find((limit) => !limit.allowed);
+  if (blocked) return { success: false, error: "Too many attempts. Please wait a few minutes and try again.", retryAfter: blocked.retryAfter };
+
+  const supabase = await createClient();
+  if (!(await canAccessBeta(supabase, email))) return { success: false, error: CLOSED_BETA_MESSAGE };
+
+  const admin = getAdminClient();
+  if (!admin) {
+    console.error("createPasswordAccount: SUPABASE_SERVICE_ROLE_KEY is not configured.");
+    return { success: false, error: "Password setup is unavailable right now. Please use an email link instead." };
+  }
+
+  const { error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (createError) {
+    const exists = createError.code === "email_exists" || /already (been )?registered|already exists/i.test(createError.message);
+    if (exists) return { success: false, error: "An account already exists for this email. Sign in with your password, or use an email link and set a new password after signing in." };
+    console.error("Create password account error:", createError);
+    return { success: false, error: "We couldn't create your account. Please try again." };
+  }
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user) {
+    console.error("Sign-in after password creation failed:", error);
+    return { success: false, error: "Your password was saved, but we couldn't sign you in. Please sign in with it now." };
+  }
+
+  // Seed the profile with the role they chose on the waitlist so they skip role selection and land in the right flow.
+  const now = new Date().toISOString();
+  const { data: entry } = await admin.from("waitlist").select("role").ilike("email", email).maybeSingle<{ role: string | null }>();
+  const role = entry?.role === "founder" || entry?.role === "investor" ? entry.role : null;
+  if (role) {
+    const { error: profileError } = await admin.from("profiles").upsert({ id: data.user.id, email, role, age_confirmed_at: now, consent_version: CONSENT_VERSION, updated_at: now }, { onConflict: "id" });
+    if (profileError) console.error("Profile seed failed:", profileError);
+  }
+
+  const path = await resolvePostLoginPath(supabase, data.user, { ageConfirmedAt: now, marketingOptIn, next: safeNextPath(next), flag });
+  // Best effort: the column only exists once the notifications_and_passwords migration is applied.
+  const { error: markerError } = await admin.from("profiles").update({ has_password: true }).eq("id", data.user.id);
+  if (markerError) console.error("Password marker update failed:", markerError);
+  redirect(path);
 }
 
 const setPasswordSchema = z
