@@ -3,6 +3,7 @@ import Link from "next/link";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
 import DeckTriage from "@/components/investor/deck-triage";
+import { OperatorBadge } from "@/components/operator/operator-nav";
 import { InvestorNav } from "@/components/investor/investor-nav";
 import { DECK_LIMIT, deckCriteria, hasMandateCriteria } from "@/lib/deck";
 import { requireInvestorPage } from "@/lib/investor-session";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Deal deck | GOAT" };
 
 // MT-1: every mandate criterion is applied in the database query, not in the browser.
 export default async function DealDeckPage() {
-  const { supabase, user } = await requireInvestorPage("/deck");
+  const { supabase, user, profile } = await requireInvestorPage("/deck", { allowOperator: true });
 
   const { data: mandate } = await supabase.from("investor_profiles").select(MANDATE_COLUMNS).eq("user_id", user.id).maybeSingle<MandateRow>();
   const criteria = deckCriteria(mandate);
@@ -50,9 +51,12 @@ export default async function DealDeckPage() {
             {!hasMandateCriteria(mandate) && <> You haven&rsquo;t set a mandate yet, so you&rsquo;re seeing every live company. <Link href="/investor/mandate" className="text-emerald-300 underline decoration-emerald-300/30 underline-offset-4">Set your mandate</Link>.</>}
           </p>
         </div>
-        <form action={signOut}>
+        <div className="flex shrink-0 items-center gap-4">
+          {profile.role === "operator" && <OperatorBadge />}
+          <form action={signOut}>
           <button type="submit" className="text-xs text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Sign out</button>
         </form>
+        </div>
       </div>
       <InvestorNav current="/deck" />
       <DeckTriage initialDeals={deals} loadError={Boolean(error)} />

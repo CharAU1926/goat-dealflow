@@ -15,13 +15,17 @@ export async function getInvestorSession(): Promise<InvestorSession | null> {
   return { supabase, user, profile };
 }
 
-/** For pages: redirects signed-out users to login and everyone else to their own home. */
-export async function requireInvestorPage(next: string): Promise<InvestorSession> {
+/**
+ * For pages: redirects signed-out users to login and everyone else to their own home.
+ * Operators may view investor pages (read-only: investor actions still require an investor account).
+ */
+export async function requireInvestorPage(next: string, options: { allowOperator?: boolean } = {}): Promise<InvestorSession> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(next)}`);
   const profile = await getProfile(supabase, user.id);
   if (!profile?.role) redirect(`/onboarding?next=${encodeURIComponent(next)}`);
+  if (profile.role === "operator" && options.allowOperator) return { supabase, user, profile };
   if (profile.role !== "investor") redirect(profile.role === "operator" ? "/operator/review" : "/founder/profile");
   return { supabase, user, profile };
 }

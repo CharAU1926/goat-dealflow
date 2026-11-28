@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { MessageCircle, Users } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { OperatorBadge } from "@/components/operator/operator-nav";
 import CofounderCardView from "@/components/cofounders/cofounder-card";
 import { ShareButton } from "@/components/cofounders/interest-controls";
 import { destinationForRole, getProfile } from "@/lib/auth";
@@ -72,6 +73,7 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Every profile here has been reviewed by a GOAT operator. Express interest, and message each other once it is accepted.</p>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-xs">
+          {profile.role === "operator" && <OperatorBadge />}
           <Link href="/founder/profile" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">My profile</Link>
           <form action={signOut}>
             <button type="submit" className="text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Sign out</button>

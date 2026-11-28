@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { OperatorNav } from "@/components/operator/operator-nav";
 import ShareReferral, { CopyReferralLink, MarkStaleControl } from "@/components/share-referral";
 import { WaitlistTable, type WaitlistItem } from "@/components/operator/waitlist-table";
 import { FounderCard, InvestorCard, StartupCard, type FounderQueueItem, type InvestorQueueItem, type StartupQueueItem } from "@/components/operator/review-cards";
@@ -152,6 +153,7 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
 
   return (
     <AuthShell wide>
+      <OperatorNav current={tab === "waitlist" ? "waitlist" : "queue"} />
       <div className="mb-8 mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300">Operator console</p>

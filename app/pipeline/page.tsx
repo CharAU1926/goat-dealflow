@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { InvestorNav } from "@/components/investor/investor-nav";
+import { OperatorBadge } from "@/components/operator/operator-nav";
 import PipelineBoard, { type PipelineItem } from "@/components/investor/pipeline-board";
 import { requireInvestorPage } from "@/lib/investor-session";
 import { SAVED_DEAL_COLUMNS, type SavedDealRow } from "@/lib/pipeline";
@@ -10,7 +11,7 @@ import { TEASER_COLUMNS, type StartupTeaser } from "@/lib/startups";
 export const metadata: Metadata = { title: "Pipeline | GOAT" };
 
 export default async function PipelinePage() {
-  const { supabase, user } = await requireInvestorPage("/pipeline");
+  const { supabase, user, profile } = await requireInvestorPage("/pipeline", { allowOperator: true });
 
   const { data: saved } = await supabase.from("saved_deals").select(SAVED_DEAL_COLUMNS).eq("user_id", user.id).order("updated_at", { ascending: false }).overrideTypes<SavedDealRow[]>();
   const rows = saved ?? [];
@@ -53,9 +54,12 @@ export default async function PipelinePage() {
           <h1 className="text-3xl font-semibold tracking-tight text-white">Your saved deals</h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Track every company from first look to close. Notes are private to you. Saving a deal never contacts the company.</p>
         </div>
-        <form action={signOut}>
+        <div className="flex shrink-0 items-center gap-4">
+          {profile.role === "operator" && <OperatorBadge />}
+          <form action={signOut}>
           <button type="submit" className="text-xs text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Sign out</button>
         </form>
+        </div>
       </div>
       <InvestorNav current="/pipeline" />
       <PipelineBoard initialItems={items} />
