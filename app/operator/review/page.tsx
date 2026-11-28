@@ -3,12 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import ShareReferral, { CopyReferralLink, MarkStaleControl } from "@/components/share-referral";
 import { WaitlistTable, type WaitlistItem } from "@/components/operator/waitlist-table";
 import { FounderCard, InvestorCard, StartupCard, type FounderQueueItem, type InvestorQueueItem, type StartupQueueItem } from "@/components/operator/review-cards";
 import { getProfile, type ProfileRow } from "@/lib/auth";
 import { COMPANY_TYPE_LABELS, isHttpUrl, isLinkedInProfileUrl, type CofounderProfileRow } from "@/lib/founder-profile";
 import { INVESTOR_PROFILE_COLUMNS, INVESTOR_TYPE_LABELS, type InvestorProfileRow } from "@/lib/investor-verification";
 import { COMPANY_TYPE_OPTIONS, STARTUP_COLUMNS, STARTUP_EVIDENCE, formatFunding, stageLabel, type StartupRow } from "@/lib/startups";
+import { REFERRAL_COLUMNS, conversionRate, type ReferralRow } from "@/lib/referrals";
 import { parseScreeningFlags } from "@/lib/screening";
 import { createClient } from "@/lib/supabase/server";
 import { WAITLIST_COLUMNS, WAITLIST_ROLES, WAITLIST_STATUSES, type WaitlistRow } from "@/lib/waitlist";
@@ -47,7 +49,7 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
 
   const params = await searchParams;
   const requestedTab = params.tab;
-  const tab = requestedTab === "founders" || requestedTab === "startups" || requestedTab === "waitlist" ? requestedTab : "investors";
+  const tab = requestedTab === "founders" || requestedTab === "startups" || requestedTab === "waitlist" || requestedTab === "share" ? requestedTab : "investors";
   const roleFilter = WAITLIST_ROLES.find((role) => role === params.role);
   const statusFilter = WAITLIST_STATUSES.find((status) => status === params.status);
 
@@ -55,14 +57,15 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
   if (roleFilter) waitlistQuery = waitlistQuery.eq("role", roleFilter);
   if (statusFilter) waitlistQuery = waitlistQuery.eq("status", statusFilter);
 
-  const [investorQueue, founderQueue, startupQueue, waitlistQueue, waitingCount] = await Promise.all([
+  const [investorQueue, founderQueue, startupQueue, waitlistQueue, waitingCount, referralQueue] = await Promise.all([
     supabase.from("investor_profiles").select(INVESTOR_PROFILE_COLUMNS).eq("verification_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<InvestorProfileRow[]>(),
     supabase.from("cofounder_profiles").select("*").eq("visibility_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<CofounderProfileRow[]>(),
     supabase.from("startups").select(STARTUP_COLUMNS).eq("verification_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<StartupRow[]>(),
     tab === "waitlist" ? waitlistQuery.overrideTypes<WaitlistRow[]>() : Promise.resolve({ data: [] as WaitlistRow[], error: null }),
     supabase.from("waitlist").select("id", { count: "exact", head: true }).neq("status", "invited"),
+    tab === "share" ? supabase.from("referrals").select(REFERRAL_COLUMNS).order("created_at", { ascending: false }).overrideTypes<ReferralRow[]>() : Promise.resolve({ data: [] as ReferralRow[], error: null }),
   ]);
-  const queueError = investorQueue.error ?? founderQueue.error ?? startupQueue.error ?? waitlistQueue.error ?? waitingCount.error;
+  const queueError = investorQueue.error ?? founderQueue.error ?? startupQueue.error ?? waitlistQueue.error ?? waitingCount.error ?? referralQueue.error;
   if (queueError) console.error("Operator queue error:", queueError);
   const investors = investorQueue.data ?? [];
   const founders = founderQueue.data ?? [];
@@ -76,6 +79,10 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
     signedUpAt: formatDate(row.created_at),
     invitedAt: row.invited_at ? `Invited ${formatDate(row.invited_at)}` : null,
   }));
+
+  const referrals = referralQueue.data ?? [];
+  const totalVisits = referrals.reduce((sum, row) => sum + row.visits_count, 0);
+  const totalSignups = referrals.reduce((sum, row) => sum + row.signups_count, 0);
 
   const userIds = [...investors.map((row) => row.user_id), ...founders.map((row) => row.user_id), ...startups.map((row) => row.owner_user_id)];
   const { data: contactRows } = userIds.length > 0 ? await supabase.from("profiles").select("id, email, full_name").in("id", userIds).overrideTypes<Contact[]>() : { data: [] };
@@ -138,9 +145,10 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
     { key: "founders", label: "Pending Founders", count: founderItems.length, href: "/operator/review?tab=founders" },
     { key: "startups", label: "Pending Startups", count: startupItems.length, href: "/operator/review?tab=startups" },
     { key: "waitlist", label: "Waitlist", count: waitingCount.count ?? 0, href: "/operator/review?tab=waitlist" },
+    { key: "share", label: "Share & Referrals", count: referrals.length, href: "/operator/review?tab=share" },
   ] as const;
   const flaggedCount = { founders: founderItems.filter((item) => item.flags.length > 0).length, startups: startupItems.filter((item) => item.flags.length > 0).length };
-  const isEmpty = tab === "waitlist" ? waitlistItems.length === 0 : tabs.find(({ key }) => key === tab)?.count === 0;
+  const isEmpty = tab === "share" ? false : tab === "waitlist" ? waitlistItems.length === 0 : tabs.find(({ key }) => key === tab)?.count === 0;
 
   return (
     <AuthShell wide>
@@ -155,7 +163,7 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
         </form>
       </div>
 
-      <nav aria-label="Review queues" className="mb-5 grid grid-cols-2 gap-1 sm:grid-cols-4 rounded-lg border border-white/10 bg-slate-900/70 p-1">
+      <nav aria-label="Review queues" className="mb-5 grid grid-cols-2 gap-1 sm:grid-cols-5 rounded-lg border border-white/10 bg-slate-900/70 p-1">
         {tabs.map(({ key, label, count, href }) => (
           <Link key={key} href={href} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center justify-center gap-1 rounded-md px-2 py-2.5 text-center text-xs font-medium transition-colors sm:flex-row sm:gap-2 ${tab === key ? "bg-slate-700 text-white shadow-sm" : "text-slate-500 hover:text-slate-300"}`}>
             {label}
@@ -176,6 +184,47 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
       {(tab === "founders" || tab === "startups") && flaggedCount[tab] > 0 && <p className="mb-5 text-xs text-amber-200">{flaggedCount[tab]} of {tabs.find(({ key }) => key === tab)?.count} submissions have automated screening flags. Flags are advisory; review the details before deciding.</p>}
 
       <div className="space-y-5">
+        {tab === "share" && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-4">
+              {[
+                ["Links", String(referrals.length)],
+                ["Visits", String(totalVisits)],
+                ["Sign-ups", String(totalSignups)],
+                ["Conversion", `${conversionRate(totalVisits, totalSignups).toFixed(1)}%`],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-2xl border border-white/10 bg-slate-900 p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+                  <p className="mt-1 text-2xl font-semibold text-white">{value}</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs leading-5 text-slate-500">K-factor here is sign-ups per tracked link ({referrals.length > 0 ? (totalSignups / referrals.length).toFixed(2) : "0.00"}); conversion is sign-ups divided by visits. Sign-ups count waitlist joins and new accounts, once per person per link.</p>
+            <ShareReferral />
+            <div className="overflow-x-auto rounded-2xl border border-white/10 bg-slate-900">
+              <table className="w-full text-left text-sm">
+                <thead className="text-[10px] uppercase tracking-wider text-slate-500">
+                  <tr><th className="p-3 font-semibold">Partner</th><th className="p-3 font-semibold">Link ID</th><th className="p-3 text-right font-semibold">Visits</th><th className="p-3 text-right font-semibold">Sign-ups</th><th className="p-3 text-right font-semibold">Conv.</th><th className="p-3 font-semibold">Created</th><th className="p-3" /></tr>
+                </thead>
+                <tbody className="divide-y divide-white/5 text-slate-300">
+                  {referrals.map((row) => (
+                    <tr key={row.id}>
+                      <td className="p-3 text-white">{row.source_label}</td>
+                      <td className="p-3 font-mono text-xs">{row.id}</td>
+                      <td className="p-3 text-right">{row.visits_count}</td>
+                      <td className="p-3 text-right">{row.signups_count}</td>
+                      <td className="p-3 text-right">{conversionRate(row.visits_count, row.signups_count).toFixed(1)}%</td>
+                      <td className="p-3 text-xs text-slate-500">{formatDate(row.created_at)}</td>
+                      <td className="p-3 text-right"><CopyReferralLink referralId={row.id} /></td>
+                    </tr>
+                  ))}
+                  {referrals.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-500">No partner links yet. Generate one above.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <MarkStaleControl />
+          </>
+        )}
         {tab === "waitlist" && waitlistItems.length > 0 && <WaitlistTable items={waitlistItems} />}
         {tab === "investors" && investorItems.map((item) => <InvestorCard key={item.userId} item={item} />)}
         {tab === "founders" && founderItems.map((item) => <FounderCard key={item.userId} item={item} />)}

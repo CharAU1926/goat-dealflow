@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import FreshnessCard from "@/components/founder/freshness-card";
 import FounderProfileForm from "@/components/founder/profile-form";
 import { destinationForRole, getProfile } from "@/lib/auth";
 import { emptyFounderProfile, rowToFounderProfile, type CofounderProfileRow } from "@/lib/founder-profile";
@@ -30,6 +31,7 @@ export default async function FounderProfilePage() {
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Complete every required section to submit your profile for review. You can save a draft at any point.</p>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-xs">
+          <Link href="/founder/readiness" className="text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Readiness guide</Link>
           <Link href="/cofounders" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Find co-founders</Link>
           <Link href="/founder/verification" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Startup verification</Link>
           <form action={signOut}>
@@ -37,6 +39,7 @@ export default async function FounderProfilePage() {
           </form>
         </div>
       </div>
+      {row && <FreshnessCard context="profile" lastConfirmedAt={(row as { last_confirmed_at?: string | null }).last_confirmed_at ?? null} isStale={Boolean((row as { is_stale?: boolean }).is_stale)} />}
       {row?.reviewer_notes && row.visibility_status === "draft" && (
         <div className="mb-5 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-5 text-sm leading-6 text-amber-100">
           <p className="text-[10px] font-semibold uppercase tracking-wider opacity-80">Changes requested by the GOAT team</p>

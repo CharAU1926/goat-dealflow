@@ -1,6 +1,8 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
+import { REFERRAL_COOKIE, isReferralId } from "@/lib/referrals";
 
 const blockedConsumerDomains = new Set([
   "gmail.com",
@@ -50,12 +52,14 @@ export async function joinWaitlist(
   }
 
   const supabase = createClient(supabaseUrl, supabaseKey);
+  const referral = (await cookies()).get(REFERRAL_COOKIE)?.value;
   const { error } = await supabase.from("waitlist").insert({
     email,
     role: formData.role,
     source: "landing_page",
     campaign: "organic",
     consent_version: "v1.0",
+    referred_by_referral_id: isReferralId(referral) ? referral : null,
   });
 
   if (error) {

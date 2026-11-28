@@ -41,7 +41,7 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
   let interests: InterestRow[] = [];
   const contactByMatch = new Map<string, string>();
   if (isOpen) {
-    let query = supabase.from("cofounder_profiles").select(CARD_COLUMNS).eq("visibility_status", "approved").neq("user_id", user.id);
+    let query = supabase.from("cofounder_profiles").select(CARD_COLUMNS).eq("visibility_status", "approved").eq("is_stale", false).neq("user_id", user.id);
     if (filters.role) query = query.contains("roles_sought", [filters.role]);
     if (filters.skills.length > 0) query = query.contains("skills", filters.skills);
     if (filters.commitment) query = query.eq("commitment", filters.commitment);

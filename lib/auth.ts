@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { REFERRAL_COOKIE, isReferralId } from "@/lib/referrals";
 import { isClosedBeta } from "@/lib/waitlist";
 
 export const USER_ROLES = ["founder", "investor"] as const;
@@ -121,9 +122,11 @@ export async function syncProfile(supabase: SupabaseClient, user: { id: string; 
   if (existing && Object.keys(patch).length === 0) return existing;
 
   // New rows set role to null explicitly so the user always goes through role selection.
+  // REF-2: a brand-new account records the partner link it arrived through (opaque id only).
+  const referral = existing ? undefined : (await cookies()).get(REFERRAL_COOKIE)?.value;
   const query = existing
     ? supabase.from("profiles").update(patch).eq("id", user.id)
-    : supabase.from("profiles").insert({ id: user.id, email: user.email, role: null, ...patch });
+    : supabase.from("profiles").insert({ id: user.id, email: user.email, role: null, ...(isReferralId(referral) ? { referred_by_referral_id: referral } : {}), ...patch });
   const { data, error } = await query.select(PROFILE_COLUMNS).single<ProfileRow>();
   if (error) {
     console.error("Profile sync failed:", error);

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import FreshnessCard from "@/components/founder/freshness-card";
 import StartupProfileForm from "@/components/founder/startup-profile-form";
 import { StatusBanner } from "@/components/investor/verification-form";
 import { destinationForRole, getProfile } from "@/lib/auth";
@@ -12,8 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Startup profile | GOAT" };
 
 // The profile fields that are not part of `STARTUP_COLUMNS`.
-const PROFILE_COLUMNS = `${STARTUP_COLUMNS}, description, use_of_funds, website, pitch_deck_url`;
-type ProfileRow = StartupRow & { description: string | null; use_of_funds: string | null; website: string | null; pitch_deck_url: string | null };
+const PROFILE_COLUMNS = `${STARTUP_COLUMNS}, description, use_of_funds, website, pitch_deck_url, last_confirmed_at, is_stale`;
+type ProfileRow = StartupRow & { description: string | null; use_of_funds: string | null; website: string | null; pitch_deck_url: string | null; last_confirmed_at: string | null; is_stale: boolean };
 
 export default async function FounderStartupPage() {
   const supabase = await createClient();
@@ -35,12 +36,15 @@ export default async function FounderStartupPage() {
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">This is separate from your co-founder profile. Complete every required field to submit it to the GOAT operator review queue. You can save a draft at any point.</p>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-xs">
+          <Link href="/founder/readiness" className="text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Readiness guide</Link>
           <Link href="/founder/profile" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Founder profile</Link>
           <form action={signOut}>
             <button type="submit" className="text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Sign out</button>
           </form>
         </div>
       </div>
+
+      {row && <FreshnessCard context="startup" lastConfirmedAt={row.last_confirmed_at} isStale={row.is_stale} />}
 
       {status === "verified" && row ? (
         <StatusBanner tone="verified" title="Startup Verified">
