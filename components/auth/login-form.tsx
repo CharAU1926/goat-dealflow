@@ -1,20 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Check, Loader2, Mail } from "lucide-react";
-import { requestMagicLink, signInWithGoogle } from "@/app/actions/auth";
+import { ArrowUpRight, Check, Loader2, LockKeyhole, Mail } from "lucide-react";
+import { requestMagicLink, signInWithGoogle, signInWithPassword } from "@/app/actions/auth";
 import { AgeGateLabel, ConsentCheckbox } from "@/components/auth/auth-shell";
 
 type LoginFormProps = { next: string | null; initialError: string; flag?: { startupId: string; campaign: string | null }; heading?: string; intro?: string };
 
 const RESEND_COOLDOWN = 60;
 
-export default function LoginForm({ next, initialError, flag, heading = "Sign in to GOAT", intro = "Use Google or a one-time email link. No password needed." }: LoginFormProps) {
+export default function LoginForm({ next, initialError, flag, heading = "Sign in to GOAT", intro = "Sign in with your password, a one-time email link, or Google." }: LoginFormProps) {
+  const [mode, setMode] = useState<"password" | "link">("password");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [error, setError] = useState(initialError);
-  const [pending, setPending] = useState<"google" | "email" | null>(null);
+  const [pending, setPending] = useState<"google" | "email" | "password" | null>(null);
   const [sentTo, setSentTo] = useState("");
   const [cooldown, setCooldown] = useState(0);
 
@@ -41,6 +43,40 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
       setError("Google sign-in is unavailable right now. Please use an email link instead.");
       setPending(null);
     }
+  }
+
+  async function handlePassword(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (!password) {
+      setError("Enter your password.");
+      return;
+    }
+
+    setError("");
+    setPending("password");
+    try {
+      // On success the server action redirects, so a returned value is always a failure.
+      const response = await signInWithPassword({ ...consent, email: trimmedEmail, password });
+      if (response && !response.success) {
+        setError(response.error);
+        setPending(null);
+      }
+    } catch (submissionError) {
+      console.error("Password sign-in failed", submissionError);
+      setError("We couldn't sign you in. Please try again.");
+      setPending(null);
+    }
+  }
+
+  function switchMode(next: "password" | "link") {
+    setMode(next);
+    setError("");
+    setSentTo("");
   }
 
   async function handleMagicLink(event: React.FormEvent<HTMLFormElement>) {
@@ -90,7 +126,34 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
 
       <div className="my-5 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600"><span className="h-px flex-1 bg-white/10" />or<span className="h-px flex-1 bg-white/10" /></div>
 
-      {sentTo ? (
+      <div role="tablist" aria-label="Sign-in method" className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-slate-950/60 p-1">
+        {([["password", "Sign in with Password"], ["link", "Email me a Magic Link"]] as const).map(([value, label]) => (
+          <button key={value} type="button" role="tab" id={`tab-${value}`} aria-selected={mode === value} aria-controls="login-panel" onClick={() => switchMode(value)} className={`min-h-10 rounded-md px-2 text-xs font-semibold transition-colors ${mode === value ? "bg-emerald-400 text-slate-950" : "text-slate-400 hover:text-white"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div id="login-panel" role="tabpanel" aria-labelledby={`tab-${mode}`}>
+      {mode === "password" ? (
+        <form onSubmit={handlePassword} noValidate>
+          <label className="relative flex min-h-12 items-center rounded-lg border border-white/10 bg-slate-950/60 transition-colors focus-within:border-emerald-400/60">
+            <Mail className="ml-4 text-slate-500" size={17} aria-hidden="true" />
+            <span className="sr-only">Email address</span>
+            <input type="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError(""); }} placeholder="you@company.com" className="h-full w-full bg-transparent px-3 text-sm text-white outline-none placeholder:text-slate-600" aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
+          </label>
+          <label className="relative mt-3 flex min-h-12 items-center rounded-lg border border-white/10 bg-slate-950/60 transition-colors focus-within:border-emerald-400/60">
+            <LockKeyhole className="ml-4 text-slate-500" size={17} aria-hidden="true" />
+            <span className="sr-only">Password</span>
+            <input type="password" autoComplete="current-password" value={password} onChange={(event) => { setPassword(event.target.value); if (error) setError(""); }} placeholder="Password" className="h-full w-full bg-transparent px-3 text-sm text-white outline-none placeholder:text-slate-600" aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} />
+          </label>
+          <button type="submit" disabled={locked} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-400 px-5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
+            {pending === "password" ? <Loader2 size={16} className="animate-spin" /> : <ArrowUpRight size={16} />}
+            {pending === "password" ? "Signing in" : "Sign in"}
+          </button>
+          <p className="mt-3 text-xs leading-5 text-slate-500">New here, or no password yet? <button type="button" onClick={() => switchMode("link")} className="text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-emerald-300">Email me a magic link</button>, then set a password during setup.</p>
+        </form>
+      ) : sentTo ? (
         <div role="status" className="rounded-xl border border-emerald-400/25 bg-emerald-400/8 p-4 text-sm text-emerald-100">
           <div className="flex items-start gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-slate-950"><Check size={16} strokeWidth={3} /></span>
@@ -113,6 +176,7 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
           </button>
         </form>
       )}
+      </div>
 
       {error && <p id="login-error" role="alert" className="mt-3 text-xs text-rose-300">{error}</p>}
       {!ageConfirmed && <p className="mt-3 text-xs text-slate-600">Confirm the age and terms checkbox above to continue.</p>}

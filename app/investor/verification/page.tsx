@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { InvestorStepper } from "@/components/investor/investor-stepper";
 import { InvestorNav } from "@/components/investor/investor-nav";
 import InvestorVerificationForm, { StatusBanner } from "@/components/investor/verification-form";
 import { destinationForRole, getProfile } from "@/lib/auth";
@@ -35,6 +36,7 @@ export default async function InvestorVerificationPage() {
         </form>
       </div>
 
+      <InvestorStepper />
       <InvestorNav current="/investor/verification" />
 
       <div className="space-y-5">

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import ReadinessChecklist from "@/components/founder/readiness-checklist";
+import { FounderStepper } from "@/components/founder/founder-stepper";
 import { destinationForRole, getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -40,6 +41,8 @@ export default async function FounderReadinessPage() {
           <Link href="/founder/startup" className={linkClass}>Startup profile</Link>
         </div>
       </div>
+
+      <FounderStepper />
 
       <div className="mb-5 grid gap-5 md:grid-cols-2">
         <Card title="Student Venture">

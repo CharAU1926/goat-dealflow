@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { signOut } from "@/app/actions/auth";
+import { PasswordPrompt } from "@/components/auth/password-prompt";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { InvestorStepper } from "@/components/investor/investor-stepper";
 import { InvestorNav } from "@/components/investor/investor-nav";
 import MandateForm from "@/components/investor/mandate-form";
 import { requireInvestorPage } from "@/lib/investor-session";
@@ -24,7 +26,9 @@ export default async function InvestorMandatePage() {
           <button type="submit" className="text-xs text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Sign out</button>
         </form>
       </div>
+      <InvestorStepper />
       <InvestorNav current="/investor/mandate" />
+      <PasswordPrompt />
       <MandateForm initialValues={rowToMandateForm(row)} fundsStudentCompanies={row?.funds_student_companies ?? false} />
     </AuthShell>
   );

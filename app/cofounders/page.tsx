@@ -5,6 +5,7 @@ import { MessageCircle, Users } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { OperatorBadge } from "@/components/operator/operator-nav";
+import { FounderStepper } from "@/components/founder/founder-stepper";
 import CofounderCardView from "@/components/cofounders/cofounder-card";
 import { ShareButton } from "@/components/cofounders/interest-controls";
 import { destinationForRole, getProfile } from "@/lib/auth";
@@ -80,6 +81,8 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
           </form>
         </div>
       </div>
+
+      <FounderStepper />
 
       {!isOpen ? (
         <section className="rounded-2xl border border-emerald-400/20 bg-slate-900 p-6 shadow-2xl shadow-black/30 sm:p-8">

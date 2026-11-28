@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { CLOSED_BETA_MESSAGE } from "@/lib/waitlist";
-import { CONSENT_VERSION, canAccessBeta, USER_ROLES, consumeAuthIntent, destinationForRole, getOrigin, getProfile, safeNextPath, setAuthIntent } from "@/lib/auth";
+import { CONSENT_VERSION, canAccessBeta, USER_ROLES, consumeAuthIntent, destinationForRole, getOrigin, getProfile, resolvePostLoginPath, safeNextPath, setAuthIntent } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
@@ -55,6 +55,61 @@ export async function requestMagicLink(input: unknown): Promise<AuthActionResult
     return { success: false, error: "We couldn't send your sign-in link. Please try again." };
   }
 
+  return { success: true };
+}
+
+const passwordSignInSchema = consentSchema.extend({
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address.")),
+  password: z.string().min(1, "Enter your password.").max(200),
+});
+
+// Instant sign-in for returning users. Failures are deliberately generic so the form cannot be used to
+// discover which emails have accounts or passwords.
+export async function signInWithPassword(input: unknown): Promise<AuthActionResult> {
+  const parsed = passwordSignInSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+  const { email, password, marketingOptIn, next, flag } = parsed.data;
+
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const limits = [rateLimit(`password:email:${email}`, 8, TEN_MINUTES), rateLimit(`password:ip:${ip}`, 30, TEN_MINUTES)];
+  const blocked = limits.find((limit) => !limit.allowed);
+  if (blocked) return { success: false, error: "Too many sign-in attempts. Please wait a few minutes and try again.", retryAfter: blocked.retryAfter };
+
+  const supabase = await createClient();
+  if (!(await canAccessBeta(supabase, email))) return { success: false, error: CLOSED_BETA_MESSAGE };
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user) {
+    if (error && error.status !== 400) console.error("Password sign-in error:", error);
+    return { success: false, error: "Incorrect email or password. If you haven't set a password yet, use an email link instead." };
+  }
+
+  // Consent given on this screen is recorded exactly as it is for magic-link and Google sign-in.
+  const intent = { ageConfirmedAt: new Date().toISOString(), marketingOptIn, next: safeNextPath(next), flag };
+  redirect(await resolvePostLoginPath(supabase, data.user, intent));
+}
+
+const setPasswordSchema = z
+  .object({ password: z.string().min(10, "Use at least 10 characters.").max(72, "Use at most 72 characters."), confirm: z.string() })
+  .refine((value) => value.password === value.confirm, { message: "The two passwords don't match.", path: ["confirm"] });
+
+// Lets a signed-in user (e.g. one who arrived by magic link) set a password for instant sign-in next time.
+export async function setPassword(input: unknown): Promise<AuthActionResult> {
+  const parsed = setPasswordSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Your session has expired. Please sign in again." };
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    console.error("Set password error:", error);
+    return { success: false, error: error.message };
+  }
+
+  const { error: markerError } = await supabase.from("profiles").update({ has_password: true }).eq("id", user.id);
+  if (markerError) console.error("Password marker update failed:", markerError);
   return { success: true };
 }
 

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { PasswordPrompt } from "@/components/auth/password-prompt";
+import { FounderStepper } from "@/components/founder/founder-stepper";
 import FreshnessCard from "@/components/founder/freshness-card";
 import FounderProfileForm from "@/components/founder/profile-form";
 import { destinationForRole, getProfile } from "@/lib/auth";
@@ -39,6 +41,8 @@ export default async function FounderProfilePage() {
           </form>
         </div>
       </div>
+      <FounderStepper />
+      <PasswordPrompt />
       {row && <FreshnessCard context="profile" lastConfirmedAt={(row as { last_confirmed_at?: string | null }).last_confirmed_at ?? null} isStale={Boolean((row as { is_stale?: boolean }).is_stale)} />}
       {row?.reviewer_notes && row.visibility_status === "draft" && (
         <div className="mb-5 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-5 text-sm leading-6 text-amber-100">

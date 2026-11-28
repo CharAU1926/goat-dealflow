@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
+import { NOTIFICATION_MESSAGES, type NotificationKind } from "@/lib/notifications";
 import { EVIDENCE_BUCKET, EVIDENCE_SIGNED_URL_SECONDS, isEvidencePath } from "@/lib/investor-verification";
 import { EVIDENCE_RETENTION_DAYS_AFTER_DECISION, REASON_CODES, type ReviewAction, type ReviewActionResult, type ReviewTarget, type SignedUrlResult } from "@/lib/operator";
 import { createClient } from "@/lib/supabase/server";
@@ -34,6 +35,12 @@ async function writeAuditLog(supabase: SupabaseClient, entry: { operator_id: str
   }
   revalidatePath("/operator/review");
   return { success: true };
+}
+
+// Tells the user, in-app, that an operator approved them. A failure here never undoes the approval.
+async function notifyApproval(supabase: SupabaseClient, userId: string, kind: NotificationKind) {
+  const { error } = await supabase.from("founder_notifications").insert({ user_id: userId, kind, message: NOTIFICATION_MESSAGES[kind] });
+  if (error) console.error("Approval notification failed:", error);
 }
 
 // IV-4: a final decision starts the clock on deleting the evidence that supported it.
@@ -73,6 +80,7 @@ export async function reviewInvestorAction(input: { investorUserId: string; acti
   }
   if (data.length === 0) return { success: false, error: STALE };
   if (action !== "request_changes") await scheduleEvidencePurge(operator.supabase, data[0].evidence_file_path);
+  if (action === "approve") await notifyApproval(operator.supabase, investorUserId, "investor_verified");
 
   return writeAuditLog(operator.supabase, { operator_id: operator.operatorId, target_user_id: investorUserId, action, target_type: "investor", reason_code: reasonCode });
 }
@@ -105,6 +113,7 @@ export async function reviewFounderAction(input: { founderUserId: string; action
 
   // Approved founders show up in /cofounders straight away (the page is dynamic; this drops any cached copy).
   revalidatePath("/cofounders");
+  if (action === "approve") await notifyApproval(operator.supabase, founderUserId, "profile_approved");
   return writeAuditLog(operator.supabase, { operator_id: operator.operatorId, target_user_id: founderUserId, action, target_type: "founder", reason_code: reasonCode });
 }
 
@@ -142,7 +151,10 @@ export async function reviewStartupAction(input: { startupId: string; action: Re
   }
   if (data.length === 0) return { success: false, error: STALE };
   if (action !== "request_changes") await scheduleEvidencePurge(operator.supabase, data[0].evidence_file_path);
-  if (action === "approve") revalidatePath("/d/[campaign]", "page");
+  if (action === "approve") {
+    revalidatePath("/d/[campaign]", "page");
+    await notifyApproval(operator.supabase, data[0].owner_user_id, "startup_approved");
+  }
 
   return writeAuditLog(operator.supabase, { operator_id: operator.operatorId, target_user_id: data[0].owner_user_id, action, target_type: "startup", reason_code: reasonCode });
 }

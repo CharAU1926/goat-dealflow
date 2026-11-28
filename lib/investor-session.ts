@@ -26,6 +26,6 @@ export async function requireInvestorPage(next: string, options: { allowOperator
   const profile = await getProfile(supabase, user.id);
   if (!profile?.role) redirect(`/onboarding?next=${encodeURIComponent(next)}`);
   if (profile.role === "operator" && options.allowOperator) return { supabase, user, profile };
-  if (profile.role !== "investor") redirect(profile.role === "operator" ? "/operator/review" : "/founder/profile");
+  if (profile.role !== "investor") redirect(profile.role === "operator" ? "/operator/review" : "/founder");
   return { supabase, user, profile };
 }

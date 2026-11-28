@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { saveDeal } from "@/lib/deals";
 import { REFERRAL_COOKIE, isReferralId } from "@/lib/referrals";
 import { isClosedBeta } from "@/lib/waitlist";
 
@@ -24,8 +25,9 @@ export type ProfileRow = {
 const PROFILE_COLUMNS = "id, email, full_name, role, age_confirmed_at, consent_version, marketing_opt_in, marketing_opt_in_at";
 
 export function destinationForRole(role: ProfileRow["role"]) {
-  if (role === "founder") return "/founder/profile";
-  if (role === "investor") return "/investor/verification";
+  // /founder and /investor are smart routers that resume the user at their current step.
+  if (role === "founder") return "/founder";
+  if (role === "investor") return "/investor";
   if (role === "operator") return "/operator/review";
   return "/onboarding";
 }
@@ -72,7 +74,7 @@ const authIntentSchema = z.object({
   flag: z.object({ startupId: z.uuid(), campaign: z.string().nullable() }).nullish(),
 });
 
-type AuthIntent = z.infer<typeof authIntentSchema>;
+export type AuthIntent = z.infer<typeof authIntentSchema>;
 
 export async function setAuthIntent(intent: Omit<AuthIntent, "ageConfirmedAt">) {
   const cookieStore = await cookies();
@@ -133,4 +135,20 @@ export async function syncProfile(supabase: SupabaseClient, user: { id: string; 
     return existing;
   }
   return data;
+}
+
+/**
+ * Where a freshly signed-in user should land. Shared by the magic-link / OAuth callback and password sign-in.
+ * AU-3: a deal flagged before sign-in is saved now and the user lands on it (after role selection, if new).
+ * Otherwise a requested destination is only honoured once onboarding is done.
+ */
+export async function resolvePostLoginPath(supabase: SupabaseClient, user: { id: string; email?: string }, intent: AuthIntent | null) {
+  const profile = await syncProfile(supabase, user, intent);
+  const role = profile?.role ?? null;
+
+  if (intent?.flag && (await saveDeal(supabase, user.id, intent.flag.startupId, intent.flag.campaign))) {
+    const dealPath = `/deals/${intent.flag.startupId}`;
+    return role ? dealPath : `/onboarding?next=${encodeURIComponent(dealPath)}`;
+  }
+  return role && intent?.next ? intent.next : destinationForRole(role);
 }

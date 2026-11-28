@@ -3,10 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { FounderStepper } from "@/components/founder/founder-stepper";
 import FreshnessCard from "@/components/founder/freshness-card";
 import StartupProfileForm from "@/components/founder/startup-profile-form";
 import { StatusBanner } from "@/components/investor/verification-form";
 import { destinationForRole, getProfile } from "@/lib/auth";
+import { getFounderProgress } from "@/lib/progress";
 import { STARTUP_COLUMNS, emptyStartupProfile, rowToStartupProfile, type StartupRow } from "@/lib/startups";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +28,7 @@ export default async function FounderStartupPage() {
 
   const { data: row } = await supabase.from("startups").select(PROFILE_COLUMNS).eq("owner_user_id", user.id).order("created_at", { ascending: true }).limit(1).maybeSingle<ProfileRow>();
   const status = row?.verification_status ?? "draft";
+  const progress = await getFounderProgress(user.id);
 
   return (
     <AuthShell wide>
@@ -43,6 +46,15 @@ export default async function FounderStartupPage() {
           </form>
         </div>
       </div>
+
+      <FounderStepper />
+      {progress.phase === "startup" && status === "draft" && (
+        <div className="mb-5">
+          <StatusBanner tone="verified" title="Profile Approved!">
+            <p>Next step: Register your startup for the Investor Deck.</p>
+          </StatusBanner>
+        </div>
+      )}
 
       {row && <FreshnessCard context="startup" lastConfirmedAt={row.last_confirmed_at} isStale={row.is_stale} />}
 

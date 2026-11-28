@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { FounderStepper } from "@/components/founder/founder-stepper";
 import StartupVerificationForm from "@/components/founder/startup-verification-form";
 import { StatusBanner } from "@/components/investor/verification-form";
 import { destinationForRole, getProfile } from "@/lib/auth";
@@ -37,6 +38,8 @@ export default async function FounderVerificationPage() {
           </form>
         </div>
       </div>
+
+      <FounderStepper />
 
       {status === "pending_review" && row && (
         <StatusBanner tone="review" title="Submission In Review">

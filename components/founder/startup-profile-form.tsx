@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Loader2, Save, Send } from "lucide-react";
 import { saveStartupProfile } from "@/app/actions/startup";
 import { notifyMeaningfulAction } from "@/lib/pwa";
@@ -38,6 +39,7 @@ const statusBadges: Record<Status, { label: string; className: string }> = {
 };
 
 export default function StartupProfileForm({ userId, initialValues, initialStatus, reviewerNotes }: StartupProfileFormProps) {
+  const router = useRouter();
   const [values, setValues] = useState(initialValues);
   const [status, setStatus] = useState(initialStatus);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -85,7 +87,12 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
       setFieldErrors({});
       setStatus(response.status);
       setNotice(response.status === "pending_review" ? "Submitted. Your startup is now in the operator review queue." : "Draft saved.");
-      if (intent === "submit") notifyMeaningfulAction(); // PRD v1.6 §7: offer install after a submission.
+      if (intent === "submit") {
+        notifyMeaningfulAction(); // PRD v1.6 §7: offer install after a submission.
+        router.push("/founder");
+      } else {
+        router.refresh();
+      }
     } catch (saveError) {
       console.error("Startup profile save failed", saveError);
       setError("We couldn't save your startup. Please try again.");

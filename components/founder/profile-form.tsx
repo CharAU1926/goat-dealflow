@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Slider } from "@base-ui/react/slider";
 import { Check, CircleCheck, Loader2, Plus, Send, X } from "lucide-react";
 import { saveFounderProfile } from "@/app/actions/founder";
@@ -43,6 +44,7 @@ const inputClass = "min-h-11 w-full rounded-lg border border-white/10 bg-slate-9
 const languageSuggestions = ["English", "Greek", "Turkish", "Russian", "German", "French"];
 
 export default function FounderProfileForm({ initialValues, initialStatus, email, emailVerified }: FounderProfileFormProps) {
+  const router = useRouter();
   const [values, setValues] = useState(initialValues);
   const [status, setStatus] = useState(initialStatus);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -88,7 +90,12 @@ export default function FounderProfileForm({ initialValues, initialStatus, email
       setFieldErrors({});
       setStatus(response.status);
       setNotice(response.status === "pending_review" ? "Profile submitted. It is now in review." : "Draft saved.");
-      if (intent === "submit") notifyMeaningfulAction(); // PRD v1.6 §7: offer install after a submission.
+      if (intent === "submit") {
+        notifyMeaningfulAction(); // PRD v1.6 §7: offer install after a submission.
+        router.push("/founder"); // the progress router shows the "under review" screen
+      } else {
+        router.refresh(); // keep the progress bar in step with the saved state
+      }
     } catch (submissionError) {
       console.error("Founder profile save failed", submissionError);
       setError("We couldn't save your profile. Please try again.");

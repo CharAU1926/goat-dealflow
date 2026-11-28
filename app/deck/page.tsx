@@ -4,6 +4,7 @@ import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
 import DeckTriage from "@/components/investor/deck-triage";
 import { OperatorBadge } from "@/components/operator/operator-nav";
+import { InvestorStepper } from "@/components/investor/investor-stepper";
 import { InvestorNav } from "@/components/investor/investor-nav";
 import { DECK_LIMIT, deckCriteria, hasMandateCriteria } from "@/lib/deck";
 import { requireInvestorPage } from "@/lib/investor-session";
@@ -58,6 +59,7 @@ export default async function DealDeckPage() {
         </form>
         </div>
       </div>
+      <InvestorStepper />
       <InvestorNav current="/deck" />
       <DeckTriage initialDeals={deals} loadError={Boolean(error)} />
     </AuthShell>

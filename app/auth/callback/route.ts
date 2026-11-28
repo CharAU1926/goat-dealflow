@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { canAccessBeta, consumeAuthIntent, destinationForRole, syncProfile } from "@/lib/auth";
-import { saveDeal } from "@/lib/deals";
+import { canAccessBeta, consumeAuthIntent, resolvePostLoginPath } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -35,17 +34,5 @@ export async function GET(request: NextRequest) {
   }
 
   const intent = await consumeAuthIntent();
-  const profile = await syncProfile(supabase, user, intent);
-  const role = profile?.role ?? null;
-
-  // AU-3: a deal flagged before sign-in is saved now, and the user lands on its detail page
-  // (after role selection, for a first-time user).
-  if (intent?.flag && (await saveDeal(supabase, user.id, intent.flag.startupId, intent.flag.campaign))) {
-    const dealPath = `/deals/${intent.flag.startupId}`;
-    return NextResponse.redirect(new URL(role ? dealPath : `/onboarding?next=${encodeURIComponent(dealPath)}`, request.url));
-  }
-
-  // A requested destination is only honoured once onboarding is done.
-  const destination = role && intent?.next ? intent.next : destinationForRole(role);
-  return NextResponse.redirect(new URL(destination, request.url));
+  return NextResponse.redirect(new URL(await resolvePostLoginPath(supabase, user, intent), request.url));
 }

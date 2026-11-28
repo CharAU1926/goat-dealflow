@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { InvestorStepper } from "@/components/investor/investor-stepper";
 import { InvestorNav } from "@/components/investor/investor-nav";
 import { OperatorBadge } from "@/components/operator/operator-nav";
 import PipelineBoard, { type PipelineItem } from "@/components/investor/pipeline-board";
@@ -61,6 +62,7 @@ export default async function PipelinePage() {
         </form>
         </div>
       </div>
+      <InvestorStepper />
       <InvestorNav current="/pipeline" />
       <PipelineBoard initialItems={items} />
     </AuthShell>

@@ -52,7 +52,7 @@ export default function MandateForm({ initialValues, fundsStudentCompanies }: { 
       }
       setSaved(true);
       // The deck is where the new criteria take effect, so go straight there.
-      router.push("/deck");
+      router.push("/investor");
     } catch (submissionError) {
       console.error("Mandate save failed", submissionError);
       setError("We couldn't save your mandate. Please try again.");
