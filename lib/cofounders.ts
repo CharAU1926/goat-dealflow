@@ -27,7 +27,8 @@ export const INTEREST_COLUMNS = "id, from_user_id, to_user_id, note, status, cre
 export type MessageRow = { id: string; match_id: string; sender_id: string; content: string; created_at: string };
 export const MESSAGE_COLUMNS = "id, match_id, sender_id, content, created_at";
 
-// What a browse card shows. Links and contact details are deliberately left out.
+// Everything an approved founder submitted in /founder/profile. Email is never a column here:
+// it is only returned for accepted matches through `cofounder_match_contacts()`.
 export type CofounderCard = {
   user_id: string;
   name: string;
@@ -38,8 +39,17 @@ export type CofounderCard = {
   skills: string[] | null;
   roles_sought: string[] | null;
   commitment: string | null;
+  company_type: string | null;
+  equity_min: number | null;
+  equity_max: number | null;
+  stage_pref: string | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+  portfolio_url: string | null;
 };
-export const CARD_COLUMNS = "user_id, name, headline, bio, location, languages, skills, roles_sought, commitment";
+export const CARD_COLUMNS = "user_id, name, headline, bio, location, languages, skills, roles_sought, commitment, company_type, equity_min, equity_max, stage_pref, linkedin_url, github_url, portfolio_url";
+
+export type MatchContactRow = { match_id: string; email: string };
 
 /** How the viewer relates to another founder, derived from the interest between them (if any). */
 export type InterestState =

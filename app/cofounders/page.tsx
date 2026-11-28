@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import { MessageCircle, Users } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
-import InterestControls, { ShareButton } from "@/components/cofounders/interest-controls";
+import CofounderCardView from "@/components/cofounders/cofounder-card";
+import { ShareButton } from "@/components/cofounders/interest-controls";
 import { destinationForRole, getProfile } from "@/lib/auth";
-import { BROWSE_LIMIT, CARD_COLUMNS, INTEREST_COLUMNS, getOpeningThreshold, hasActiveFilters, interestStateFor, parseBrowseFilters, type CofounderCard, type InterestRow } from "@/lib/cofounders";
-import { COMMITMENTS, COMMITMENT_LABELS, ROLES_SOUGHT, SKILL_CATEGORIES, SKILL_TAXONOMY, type Commitment } from "@/lib/founder-profile";
+import { BROWSE_LIMIT, CARD_COLUMNS, INTEREST_COLUMNS, getOpeningThreshold, hasActiveFilters, interestStateFor, parseBrowseFilters, type CofounderCard, type InterestRow, type MatchContactRow } from "@/lib/cofounders";
+import { COMMITMENTS, COMMITMENT_LABELS, ROLES_SOUGHT, SKILL_CATEGORIES, SKILL_TAXONOMY } from "@/lib/founder-profile";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Find a co-founder | GOAT" };
@@ -38,6 +39,7 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
 
   let cards: CofounderCard[] = [];
   let interests: InterestRow[] = [];
+  const contactByMatch = new Map<string, string>();
   if (isOpen) {
     let query = supabase.from("cofounder_profiles").select(CARD_COLUMNS).eq("visibility_status", "approved").neq("user_id", user.id);
     if (filters.role) query = query.contains("roles_sought", [filters.role]);
@@ -45,10 +47,14 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
     if (filters.commitment) query = query.eq("commitment", filters.commitment);
     if (filters.location) query = query.ilike("location", `%${filters.location}%`);
 
-    const [cardResult, interestResult] = await Promise.all([
+    const [cardResult, interestResult, contactResult] = await Promise.all([
       query.order("updated_at", { ascending: false }).limit(BROWSE_LIMIT).overrideTypes<CofounderCard[]>(),
       supabase.from("cofounder_interests").select(INTEREST_COLUMNS).overrideTypes<InterestRow[]>(),
+      // Only the other person's email for the viewer's own accepted matches (database function).
+      supabase.rpc("cofounder_match_contacts"),
     ]);
+    if (contactResult.error) console.error("Co-founder contacts error:", contactResult.error);
+    for (const contact of (contactResult.data ?? []) as MatchContactRow[]) contactByMatch.set(contact.match_id, contact.email);
     if (cardResult.error) console.error("Co-founder browse error:", cardResult.error);
     cards = cardResult.data ?? [];
     interests = interestResult.data ?? [];
@@ -147,24 +153,10 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
 
           <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{cards.length} founder{cards.length === 1 ? "" : "s"}{hasActiveFilters(filters) ? " match your filters" : ""}</p>
           <div className="grid gap-5 sm:grid-cols-2">
-            {cards.map((card) => (
-              <article key={card.user_id} className="flex flex-col rounded-2xl border border-white/10 bg-slate-900 p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white">{card.name}</h2>
-                    <p className="mt-0.5 text-sm text-slate-400">{card.headline}</p>
-                  </div>
-                  {card.commitment && card.commitment in COMMITMENT_LABELS && <span className="shrink-0 rounded-lg border border-indigo-400/25 bg-indigo-400/10 px-2.5 py-1 text-xs font-medium text-indigo-200">{COMMITMENT_LABELS[card.commitment as Commitment]}</span>}
-                </div>
-                <p className="mt-2 text-xs text-slate-500">{[card.location, (card.languages ?? []).join(", ")].filter(Boolean).join(" · ")}</p>
-                <p className="mt-4 line-clamp-4 text-sm leading-6 text-slate-400">{card.bio}</p>
-                {(card.roles_sought ?? []).length > 0 && <p className="mt-4 text-xs text-slate-500">Looking for: <span className="text-slate-200">{(card.roles_sought ?? []).join(", ")}</span></p>}
-                <div className="mb-5 mt-3 flex flex-wrap gap-2">{(card.skills ?? []).slice(0, 6).map((skill) => <span key={skill} className="rounded-md bg-white/6 px-2.5 py-1 text-xs text-slate-300">{skill}</span>)}</div>
-                <div className="mt-auto border-t border-white/10 pt-5">
-                  <InterestControls userId={card.user_id} name={card.name} state={interestStateFor(user.id, card.user_id, interests)} canExpress={canExpress} />
-                </div>
-              </article>
-            ))}
+            {cards.map((card) => {
+              const state = interestStateFor(user.id, card.user_id, interests);
+              return <CofounderCardView key={card.user_id} card={card} state={state} canExpress={canExpress} contactEmail={state.kind === "matched" ? (contactByMatch.get(state.interestId) ?? null) : null} />;
+            })}
           </div>
           {cards.length === 0 && <p className="rounded-2xl border border-white/10 bg-slate-900 p-8 text-center text-sm text-slate-500">{hasActiveFilters(filters) ? "No founders match every filter. Try removing one." : "No other approved founders yet."}</p>}
         </>

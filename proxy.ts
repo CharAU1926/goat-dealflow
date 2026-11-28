@@ -33,5 +33,5 @@ export async function proxy(request: NextRequest) {
 
 // Public pages (landing, legal) are deliberately not matched: no session handling happens there.
 export const config = {
-  matcher: ["/login", "/onboarding/:path*", "/founder/:path*", "/investor/:path*", "/operator/:path*", "/deals/:path*", "/pipeline/:path*", "/cofounders/:path*", "/messages/:path*"],
+  matcher: ["/login", "/onboarding/:path*", "/founder/:path*", "/investor/:path*", "/operator/:path*", "/deals/:path*", "/deck/:path*", "/pipeline/:path*", "/cofounders/:path*", "/messages/:path*"],
 };

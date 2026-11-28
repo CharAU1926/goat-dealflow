@@ -135,6 +135,11 @@ function DealCard({ item, onMove, onRemove, onNotesSaved }: { item: PipelineItem
           {item.sectors.map((sector) => <span key={sector} className="rounded bg-white/6 px-1.5 py-0.5">{sector}</span>)}
         </div>
       )}
+      {item.available && (
+        <Link href={`/deals/${item.startupId}`} className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-400/20">
+          View Full Info &amp; Contact<ArrowUpRight size={13} aria-hidden />
+        </Link>
+      )}
       {item.introRequested && <p className="mt-2.5 flex items-center gap-1.5 text-[10px] text-slate-500"><Mail size={11} />Introduction requested</p>}
 
       <label className="mt-3 block text-[10px] font-medium uppercase tracking-wider text-slate-600" htmlFor={`move-${item.id}`}>Move to</label>

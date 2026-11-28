@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import DevDock from "@/components/dev-dock";
 import PwaInstallPrompt from "@/components/pwa-install-prompt";
 import PwaRegister from "@/components/pwa-register";
 
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">{children}
         <PwaRegister />
         <PwaInstallPrompt />
+        <DevDock />
       </body>
     </html>
   );

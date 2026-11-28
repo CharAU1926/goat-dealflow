@@ -48,5 +48,6 @@ export async function saveMandate(input: unknown): Promise<SaveMandateResult> {
   }
 
   revalidatePath("/investor/mandate");
+  revalidatePath("/deck");
   return { success: true };
 }

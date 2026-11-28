@@ -3,16 +3,27 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Handshake, Loader2, MessageCircle, Send, X } from "lucide-react";
+import { Check, Handshake, Loader2, Mail, MessageCircle, Send, X } from "lucide-react";
 import { expressInterest, respondToInterest, type InterestActionResult } from "@/app/actions/cofounders";
 import { NOTE_MAX_LENGTH, type InterestState } from "@/lib/cofounders";
 
 const primaryButton = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40";
 const secondaryButton = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/10 px-4 text-xs font-medium text-slate-200 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
 
-type InterestControlsProps = { userId: string; name: string; state: InterestState; canExpress: boolean };
+type InterestControlsProps = {
+  userId: string;
+  name: string;
+  state: InterestState;
+  canExpress: boolean;
+  /** Stretch the primary action to fill its container (used beside "View Details"). */
+  fill?: boolean;
+  /** Label of the thread button once matched. */
+  threadLabel?: string;
+  /** Shown as a mailto button once matched (accepted matches only). */
+  contactEmail?: string | null;
+};
 
-export default function InterestControls({ userId, name, state, canExpress }: InterestControlsProps) {
+export default function InterestControls({ userId, name, state, canExpress, fill = false, threadLabel = "Open Conversation", contactEmail = null }: InterestControlsProps) {
   const router = useRouter();
   const [isNoteOpen, setIsNoteOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -48,11 +59,13 @@ export default function InterestControls({ userId, name, state, canExpress }: In
   const busy = pending !== null;
   const spinner = (key: string, icon: React.ReactNode) => (pending === key ? <Loader2 size={14} className="animate-spin" /> : icon);
 
+  const fillClass = fill ? " w-full" : "";
+
   return (
-    <div>
+    <div className={fill ? "min-w-0 flex-1" : undefined}>
       {state.kind === "none" && (
         canExpress
-          ? <button type="button" onClick={() => { setError(""); setIsNoteOpen(true); }} disabled={busy} className={primaryButton}><Handshake size={14} />Express Interest</button>
+          ? <button type="button" onClick={() => { setError(""); setIsNoteOpen(true); }} disabled={busy} className={primaryButton + fillClass}><Handshake size={14} />Express Interest</button>
           : <p className="text-xs leading-5 text-slate-500">Your own profile must be approved before you can express interest. <Link href="/founder/profile" className="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-emerald-300">Open your profile</Link></p>
       )}
 
@@ -74,7 +87,12 @@ export default function InterestControls({ userId, name, state, canExpress }: In
         </div>
       )}
 
-      {state.kind === "matched" && <Link href={`/messages/${state.interestId}`} className={primaryButton}><MessageCircle size={14} />Open Conversation</Link>}
+      {state.kind === "matched" && (
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/messages/${state.interestId}`} className={primaryButton + fillClass}><MessageCircle size={14} />{threadLabel}</Link>
+          {contactEmail && <a href={`mailto:${contactEmail}`} className={secondaryButton}><Mail size={14} />Contact via Email</a>}
+        </div>
+      )}
       {state.kind === "closed" && <p className="text-xs text-slate-500">Not available to connect</p>}
 
       {error && !isNoteOpen && <p role="alert" className="mt-3 text-xs text-rose-300">{error}</p>}

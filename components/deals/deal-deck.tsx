@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useMotionValue, useTransform } from "framer-motion";
 import { ArrowUpRight, Check, CircleCheck, Flag, Loader2, X } from "lucide-react";
 import { flagDeal } from "@/app/actions/deals";
 import LoginForm from "@/components/auth/login-form";
 import { formatFunding, stageLabel, type StartupTeaser } from "@/lib/startups";
+import { cardVariants, isDeckKeyEvent, swipeDecision, type SwipeDirection } from "@/lib/swipe";
 
 export function TeaserMetrics({ deal }: { deal: StartupTeaser }) {
   return (
@@ -44,6 +45,7 @@ export default function DealDeck({ deals, campaign }: { deals: StartupTeaser[]; 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [signInFor, setSignInFor] = useState<StartupTeaser | null>(null);
+  const [direction, setDirection] = useState<SwipeDirection>("pass");
   const currentDeal = deals[currentIndex];
 
   useEffect(() => {
@@ -55,6 +57,7 @@ export default function DealDeck({ deals, campaign }: { deals: StartupTeaser[]; 
 
   function pass() {
     setError("");
+    setDirection("pass");
     setCurrentIndex((index) => index + 1);
   }
 
@@ -74,13 +77,32 @@ export default function DealDeck({ deals, campaign }: { deals: StartupTeaser[]; 
     }
   }
 
+  // Arrow keys: Left = Pass, Right = Flag for Later (flagging may ask the visitor to sign in first).
+  const decide = useRef<(kind: SwipeDirection) => void>(() => {});
+  useEffect(() => {
+    decide.current = (kind) => {
+      if (!currentDeal || pending || signInFor) return;
+      if (kind === "pass") pass();
+      else void flag(currentDeal);
+    };
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isDeckKeyEvent(event)) return;
+      event.preventDefault();
+      decide.current(event.key === "ArrowRight" ? "flag" : "pass");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <div className="w-full">
       {currentDeal ? (
         <>
-          <div className="mb-3 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"><span>Curated deal deck</span><span className="text-emerald-300">Deal {currentIndex + 1} of {deals.length}</span></div>
-          <AnimatePresence mode="wait">
-            <motion.article key={currentDeal.id} initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -48, rotate: -2 }} transition={{ duration: 0.3, ease: "easeOut" }} className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl shadow-black/30 sm:p-7">
+          <div className="mb-3 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500"><span>Curated deal deck</span><span className="text-emerald-300">{deals.length - currentIndex} of {deals.length} remaining</span></div>
+          <AnimatePresence mode="wait" custom={direction}>
+            <SwipeableCard key={currentDeal.id} direction={direction} onSwipe={(kind) => (kind === "pass" ? pass() : void flag(currentDeal))}>
               <TeaserHeader deal={currentDeal} />
               <TeaserMetrics deal={currentDeal} />
               <div className="mt-6 flex flex-wrap gap-2">
@@ -89,7 +111,7 @@ export default function DealDeck({ deals, campaign }: { deals: StartupTeaser[]; 
               </div>
               {error && <p role="alert" className="mt-4 text-xs text-rose-300">{error}</p>}
               <p className="mt-7 border-t border-white/10 pt-5 text-[10px] uppercase tracking-wider text-slate-600">Financials and founder contact are visible to verified investors only</p>
-            </motion.article>
+            </SwipeableCard>
           </AnimatePresence>
         </>
       ) : (
@@ -111,5 +133,35 @@ export default function DealDeck({ deals, campaign }: { deals: StartupTeaser[]; 
         </div>
       )}
     </div>
+  );
+}
+
+function SwipeableCard({ direction, onSwipe, children }: { direction: SwipeDirection; onSwipe: (kind: SwipeDirection) => void; children: React.ReactNode }) {
+  const x = useMotionValue(0);
+  const tilt = useTransform(x, [-220, 0, 220], [-7, 0, 7]);
+  const flagHint = useTransform(x, [20, 120], [0, 1]);
+  const passHint = useTransform(x, [-120, -20], [1, 0]);
+
+  return (
+    <motion.article
+      custom={direction}
+      variants={cardVariants}
+      initial="enter"
+      animate="center"
+      exit="exit"
+      drag="x"
+      dragConstraints={{ left: 0, right: 0 }}
+      dragElastic={0.7}
+      style={{ x, rotate: tilt }}
+      onDragEnd={(_, info) => {
+        const decision = swipeDecision(info.offset.x, info.velocity.x);
+        if (decision) onSwipe(decision);
+      }}
+      className="relative cursor-grab touch-pan-y select-none overflow-hidden rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl shadow-black/30 active:cursor-grabbing sm:p-7"
+    >
+      <motion.span aria-hidden style={{ opacity: flagHint }} className="pointer-events-none absolute right-4 top-4 rounded-md border border-emerald-400/50 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-emerald-300">Flag</motion.span>
+      <motion.span aria-hidden style={{ opacity: passHint }} className="pointer-events-none absolute left-4 top-4 rounded-md border border-white/30 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-slate-300">Pass</motion.span>
+      {children}
+    </motion.article>
   );
 }

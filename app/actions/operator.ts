@@ -103,6 +103,8 @@ export async function reviewFounderAction(input: { founderUserId: string; action
   }
   if (data.length === 0) return { success: false, error: STALE };
 
+  // Approved founders show up in /cofounders straight away (the page is dynamic; this drops any cached copy).
+  revalidatePath("/cofounders");
   return writeAuditLog(operator.supabase, { operator_id: operator.operatorId, target_user_id: founderUserId, action, target_type: "founder", reason_code: reasonCode });
 }
 

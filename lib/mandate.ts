@@ -10,6 +10,24 @@ export const MANDATE_COMPANY_TYPES = ["registered_only", "include_student"] as c
 export type MandateCompanyType = (typeof MANDATE_COMPANY_TYPES)[number];
 export const MANDATE_COMPANY_TYPE_LABELS: Record<MandateCompanyType, string> = { registered_only: "Registered Companies", include_student: "Include Student Companies" };
 
+// MT-1: the mandate offers seven sector buttons, while companies are tagged from the longer list in
+// `lib/startups.ts` (SECTORS). Each mandate sector matches every company tag listed here.
+export const MANDATE_SECTOR_TAGS: Record<(typeof MANDATE_SECTORS)[number], readonly string[]> = {
+  SaaS: ["SaaS"],
+  FinTech: ["Fintech"],
+  DeepTech: ["Deeptech", "Supply Chain / IoT", "Climate / Energy"],
+  AI: ["AI / ML"],
+  Health: ["Healthtech"],
+  Maritime: ["Maritime"],
+  Other: ["Other", "Edtech", "Consumer", "Tourism"],
+};
+
+/** The company sector tags a set of mandate sector buttons should match. */
+export function expandMandateSectors(sectors: readonly string[]): string[] {
+  const tags = sectors.flatMap((sector) => MANDATE_SECTOR_TAGS[sector as keyof typeof MANDATE_SECTOR_TAGS] ?? []);
+  return [...new Set(tags)];
+}
+
 const MAX_CHEQUE = 1_000_000_000;
 
 export type MandateRow = {

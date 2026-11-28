@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 const LINKS = [
+  { href: "/deck", label: "Deal Deck" },
   { href: "/pipeline", label: "Pipeline" },
   { href: "/investor/mandate", label: "Mandate" },
   { href: "/investor/verification", label: "Verification" },
