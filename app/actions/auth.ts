@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { CLOSED_BETA_MESSAGE } from "@/lib/waitlist";
 import { CONSENT_VERSION, canAccessBeta, USER_ROLES, consumeAuthIntent, destinationForRole, getOrigin, getProfile, resolvePostLoginPath, safeNextPath, setAuthIntent } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -90,6 +91,17 @@ export async function signInWithPassword(input: unknown): Promise<AuthActionResu
   redirect(await resolvePostLoginPath(supabase, data.user, intent));
 }
 
+async function findAuthUserByEmail(admin: SupabaseClient, email: string) {
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const match = data.users.find((user) => user.email?.toLowerCase() === email);
+    if (match) return match;
+    if (data.users.length < 1000) return null;
+  }
+  return null;
+}
+
 const createPasswordSchema = consentSchema.extend({
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address.")),
   password: z.string().min(10, "Use at least 10 characters.").max(72, "Use at most 72 characters."),
@@ -98,7 +110,7 @@ const createPasswordSchema = consentSchema.extend({
 
 // First-time access for invited users: creates the account with a password and signs in immediately,
 // with no magic-link round trip. Only emails that pass the closed-beta gate and have NO existing account
-// can use it, so it can never be used to overwrite someone else's password.
+// can use it; existing accounts are only updated when that is provably safe (see below).
 export async function createPasswordAccount(input: unknown): Promise<AuthActionResult> {
   const parsed = createPasswordSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message };
@@ -118,12 +130,36 @@ export async function createPasswordAccount(input: unknown): Promise<AuthActionR
     return { success: false, error: "Password setup is unavailable right now. Please use an email link instead." };
   }
 
-  const { error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-  if (createError) {
-    const exists = createError.code === "email_exists" || /already (been )?registered|already exists/i.test(createError.message);
-    if (exists) return { success: false, error: "An account already exists for this email. Sign in with your password, or use an email link and set a new password after signing in." };
-    console.error("Create password account error:", createError);
-    return { success: false, error: "We couldn't create your account. Please try again." };
+  // Who, if anyone, already holds this email?
+  const { data: { user: sessionUser } } = await supabase.auth.getUser();
+  const existing = await findAuthUserByEmail(admin, email);
+
+  if (!existing) {
+    const { error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (createError) {
+      console.error("Create password account error:", createError);
+      return { success: false, error: "We couldn't create your account. Please try again." };
+    }
+  } else if (sessionUser?.id === existing.id) {
+    // Already signed in as this account (proved ownership): a plain password update is enough.
+    const { error: updateError } = await supabase.auth.updateUser({ password });
+    if (updateError) return { success: false, error: updateError.message };
+  } else {
+    // An account exists and the visitor has not proved they own the email. Overwriting its password here
+    // would let anyone who knows an invited address (an operator's, say) take the account over. The only
+    // case that is safe to complete is a record that was never used: no sign-in yet, email identity only,
+    // and not an operator. Everything else must prove ownership through an email link first.
+    const identities = existing.identities ?? [];
+    const neverUsed = !existing.last_sign_in_at && identities.every((identity) => identity.provider === "email");
+    const { data: existingProfile } = await admin.from("profiles").select("role").eq("id", existing.id).maybeSingle<{ role: string | null }>();
+    if (!neverUsed || existingProfile?.role === "operator") {
+      return { success: false, error: "An account already exists for this email. Sign in with your password, or request an email link and set a new password after signing in." };
+    }
+    const { error: updateError } = await admin.auth.admin.updateUserById(existing.id, { password, email_confirm: true });
+    if (updateError) {
+      console.error("Admin password update error:", updateError);
+      return { success: false, error: "We couldn't set your password. Please try again." };
+    }
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -136,7 +172,9 @@ export async function createPasswordAccount(input: unknown): Promise<AuthActionR
   const now = new Date().toISOString();
   const { data: entry } = await admin.from("waitlist").select("role").ilike("email", email).maybeSingle<{ role: string | null }>();
   const role = entry?.role === "founder" || entry?.role === "investor" ? entry.role : null;
-  if (role) {
+  // Never overwrite a role the account already has (an existing operator or investor keeps theirs).
+  const current = await getProfile(admin, data.user.id);
+  if (role && !current?.role) {
     const { error: profileError } = await admin.from("profiles").upsert({ id: data.user.id, email, role, age_confirmed_at: now, consent_version: CONSENT_VERSION, updated_at: now }, { onConflict: "id" });
     if (profileError) console.error("Profile seed failed:", profileError);
   }
