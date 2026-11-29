@@ -102,7 +102,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
         <section aria-label="Confidential information" className="mt-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-5 sm:p-7">
           <p className="flex items-center gap-2 text-sm font-semibold text-white"><ShieldCheck size={18} className="text-emerald-300" />Confidential · verified investors only</p>
 
-          {metrics.length > 0 ? (
+          {metrics.length > 0 && (
             <dl className="mt-5 grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-2">
               {metrics.map((metric) => (
                 <div key={metric.label} className="bg-slate-900 p-4">
@@ -111,8 +111,6 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
                 </div>
               ))}
             </dl>
-          ) : (
-            <p className="mt-4 text-sm text-slate-400">Detailed traction and financial metrics haven&apos;t been added yet.</p>
           )}
 
           {deckUrl ? (

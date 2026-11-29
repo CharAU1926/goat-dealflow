@@ -63,7 +63,7 @@ export default async function InvestorVerificationPage() {
         )}
 
         {(status === "draft" || status === "rejected") && (
-          <InvestorVerificationForm userId={user.id} initialValues={row ? rowToInvestorForm(row) : emptyInvestorForm} reviewerNotes={row?.reviewer_notes ?? null} wasRejected={status === "rejected"} />
+          <InvestorVerificationForm userId={user.id} initialValues={row ? rowToInvestorForm(row, profile.full_name ?? "") : { ...emptyInvestorForm, fullName: profile.full_name ?? "" }} reviewerNotes={row?.reviewer_notes ?? null} wasRejected={status === "rejected"} />
         )}
       </div>
     </AuthShell>

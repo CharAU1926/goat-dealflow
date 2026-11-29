@@ -34,6 +34,7 @@ export default function InvestorVerificationForm({ userId, initialValues, review
 
   function update<Field extends InvestorFormField>(field: Field, value: InvestorFormState[Field]) {
     setValues((current) => ({ ...current, [field]: value }));
+    setError("");
     if (fieldErrors[field]) setFieldErrors((current) => ({ ...current, [field]: undefined }));
   }
 
@@ -73,6 +74,12 @@ export default function InvestorVerificationForm({ userId, initialValues, review
       )}
 
       <div className="mt-5 space-y-5">
+        <div>
+          <label htmlFor="fullName" className={labelClass}>Your full name</label>
+          <input id="fullName" autoComplete="name" value={values.fullName} onChange={(event) => update("fullName", event.target.value)} maxLength={120} className={inputClass} aria-invalid={Boolean(fieldErrors.fullName)} />
+          <FieldError message={fieldErrors.fullName} />
+        </div>
+
         <div>
           <label htmlFor="investorType" className={labelClass}>Investor type</label>
           <select id="investorType" value={values.investorType} onChange={(event) => update("investorType", event.target.value as InvestorType | "")} className={inputClass} aria-invalid={Boolean(fieldErrors.investorType)}>

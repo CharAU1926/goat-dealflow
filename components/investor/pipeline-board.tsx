@@ -28,6 +28,7 @@ export default function PipelineBoard({ initialItems }: { initialItems: Pipeline
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -44,19 +45,24 @@ export default function PipelineBoard({ initialItems }: { initialItems: Pipeline
     if (status === item.status) return;
     const previous = item.status;
     setError("");
+    setNotice("");
     patch(item.id, { status });
     const result = await updateSavedDeal({ id: item.id, pipelineStatus: status }).catch(() => ({ success: false as const, error: "We couldn't move this deal. Please try again." }));
     if (!result.success) {
       patch(item.id, { status: previous });
       setError(result.error);
-    }
+    } else setNotice(`${item.name} moved to ${PIPELINE_LABELS[status]}.`);
   }
 
   async function remove(item: PipelineItem) {
+    if (!window.confirm(`Remove ${item.name} from your pipeline? Your private note will be deleted and the company can appear in your deck again.`)) return;
     setError("");
+    setNotice("");
     const result = await removeSavedDeal({ id: item.id }).catch(() => ({ success: false as const, error: "We couldn't remove this deal. Please try again." }));
-    if (result.success) setItems((current) => current.filter((candidate) => candidate.id !== item.id));
-    else setError(result.error);
+    if (result.success) {
+      setItems((current) => current.filter((candidate) => candidate.id !== item.id));
+      setNotice(`${item.name} removed from your pipeline.`);
+    } else setError(result.error);
   }
 
   if (items.length === 0) {
@@ -81,6 +87,10 @@ export default function PipelineBoard({ initialItems }: { initialItems: Pipeline
         </select>
       </div>
       {error && <p role="alert" className="mb-4 text-xs text-rose-300">{error}</p>}
+      <p role="status" className={notice ? "mb-4 text-xs text-emerald-300" : "sr-only"}>{notice}</p>
+      {visible.length === 0 && (
+        <p className="mb-4 text-sm text-slate-400">No saved deals match your search. <button type="button" onClick={() => { setQuery(""); setStage(""); }} className="text-emerald-300 underline underline-offset-4">Clear search</button></p>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         {PIPELINE_STATUSES.map((status) => {
@@ -108,13 +118,17 @@ function DealCard({ item, onMove, onRemove, onNotesSaved }: { item: PipelineItem
   const [saving, setSaving] = useState(false);
   const [noteError, setNoteError] = useState("");
   const dirty = draft !== item.notes;
+  const [saved, setSaved] = useState(false);
 
   async function saveNotes() {
     setSaving(true);
     setNoteError("");
     const result = await updateSavedDeal({ id: item.id, notes: draft }).catch(() => ({ success: false as const, error: "We couldn't save your notes." }));
     setSaving(false);
-    if (result.success) onNotesSaved(draft);
+    if (result.success) {
+      setSaved(true);
+      onNotesSaved(draft);
+    }
     else setNoteError(result.error);
   }
 
@@ -148,11 +162,12 @@ function DealCard({ item, onMove, onRemove, onNotesSaved }: { item: PipelineItem
       </select>
 
       <label className="mt-3 block text-[10px] font-medium uppercase tracking-wider text-slate-600" htmlFor={`notes-${item.id}`}>Private notes</label>
-      <textarea id={`notes-${item.id}`} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={NOTES_MAX} rows={3} placeholder="Only you can see these" className="mt-1 w-full resize-y rounded-lg border border-white/10 bg-slate-950/60 px-2.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-slate-600 focus:border-emerald-400/60" />
+      <textarea id={`notes-${item.id}`} value={draft} onChange={(event) => { setDraft(event.target.value); setSaved(false); }} maxLength={NOTES_MAX} rows={3} placeholder="Only you can see these" className="mt-1 w-full resize-y rounded-lg border border-white/10 bg-slate-950/60 px-2.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-slate-600 focus:border-emerald-400/60" />
       <div className="mt-2 flex items-center justify-between gap-2">
         <button type="button" onClick={onRemove} aria-label={`Remove ${item.name} from pipeline`} className="text-slate-600 transition-colors hover:text-rose-300"><Trash2 size={14} /></button>
         <div className="flex items-center gap-2">
           {noteError && <span role="alert" className="text-[10px] text-rose-300">{noteError}</span>}
+          {saved && !dirty && <span role="status" className="text-[10px] text-emerald-300">Note saved</span>}
           <button type="button" onClick={saveNotes} disabled={!dirty || saving} className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[11px] text-slate-300 transition-colors hover:border-emerald-400/40 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
             {saving && <Loader2 size={12} className="animate-spin" />}Save note
           </button>

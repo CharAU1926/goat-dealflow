@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isHttpUrl } from "@/lib/founder-profile";
+import { withScheme } from "@/lib/normalize";
 
 // Values mirror the check constraints on `public.investor_profiles`.
 export const INVESTOR_TYPES = ["angel", "vc", "general", "student_fund"] as const;
@@ -77,6 +78,7 @@ export const INVESTOR_TYPE_CONFIG: Record<InvestorType, TypeConfig> = {
 };
 
 export type InvestorFormState = {
+  fullName: string;
   investorType: InvestorType | "";
   firm: string;
   title: string;
@@ -88,6 +90,7 @@ export type InvestorFormState = {
 export type InvestorFormField = keyof InvestorFormState;
 
 export const emptyInvestorForm: InvestorFormState = {
+  fullName: "",
   investorType: "",
   firm: "",
   title: "",
@@ -102,11 +105,12 @@ const shortText = z.string().trim().max(200, "Keep this under 200 characters.");
 
 export const investorVerificationSchema = z
   .object({
+    fullName: z.string().trim().min(2, "Enter your full name.").max(120, "Keep your name under 120 characters."),
     investorType: z.enum(INVESTOR_TYPES, "Select your investor type."),
     firm: shortText,
     title: shortText,
     regulatedAuthority: z.string().refine((value) => value === "" || (REGULATED_AUTHORITIES as readonly string[]).includes(value), "Select a regulator from the list."),
-    capTableLinks: z.string().trim().max(1500, "Keep this under 1,500 characters.").refine((value) => splitLinks(value).every((link) => isHttpUrl(link)), "Enter full URLs starting with https://, one per line."),
+    capTableLinks: z.string().transform((value) => splitLinks(value).map(withScheme).join("\n")).pipe(z.string().max(1500, "Keep this under 1,500 characters.")).refine((value) => splitLinks(value).every((link) => isHttpUrl(link)), "Enter full URLs starting with https://, one per line."),
     fundsStudentCompanies: z.boolean(),
     evidenceFilePath: z.string().refine((value) => value === "" || isEvidencePath(value), "Upload the document again."),
   })
@@ -160,8 +164,9 @@ export function investorValuesToRow(values: InvestorVerificationValues) {
   };
 }
 
-export function rowToInvestorForm(row: InvestorProfileRow): InvestorFormState {
+export function rowToInvestorForm(row: InvestorProfileRow, fullName: string): InvestorFormState {
   return {
+    fullName,
     investorType: row.investor_type ?? "",
     firm: row.firm ?? "",
     title: row.title ?? "",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withScheme } from "@/lib/normalize";
 
 export const SKILL_TAXONOMY = {
   Technical: ["Frontend", "Backend", "AI / ML", "Data Engineering", "DevOps / Cloud", "Mobile", "Security", "Hardware / IoT"],
@@ -49,8 +50,9 @@ export function isLinkedInProfileUrl(value: string) {
   return isHttpUrl(value, ["linkedin.com"]) && /^\/in\/[^/]+\/?$/.test(new URL(value).pathname);
 }
 
-const optionalUrl = (message: string, hosts?: string[]) =>
-  z.string().trim().max(300, "Keep links under 300 characters.").refine((value) => value === "" || isHttpUrl(value, hosts), message);
+const link = z.string().transform(withScheme).pipe(z.string().max(300, "Keep links under 300 characters."));
+const optionalUrl = (message: string, hosts?: string[]) => link.refine((value) => value === "" || isHttpUrl(value, hosts), message);
+export const LINKEDIN_MESSAGE = "Enter your public LinkedIn profile URL, e.g. linkedin.com/in/you.";
 
 const unique = <T,>(values: T[]) => [...new Set(values)];
 
@@ -66,7 +68,7 @@ export const founderProfileSchema = z
     commitment: z.enum(COMMITMENTS).nullable(),
     equityMin: z.number().int().min(0).max(100),
     equityMax: z.number().int().min(0).max(100),
-    linkedinUrl: z.string().trim().max(300, "Keep links under 300 characters.").refine((value) => value === "" || isLinkedInProfileUrl(value), "Enter your public LinkedIn profile URL, e.g. https://www.linkedin.com/in/you."),
+    linkedinUrl: link.refine((value) => value === "" || isLinkedInProfileUrl(value), LINKEDIN_MESSAGE),
     githubUrl: optionalUrl("Enter a full GitHub URL, e.g. https://github.com/you.", ["github.com"]),
     portfolioUrl: optionalUrl("Enter a full URL starting with https://."),
     companyType: z.enum(COMPANY_TYPES).nullable(),
@@ -104,7 +106,7 @@ const completenessChecks: { label: string; done: (values: FounderProfileValues) 
   { label: "Role(s) sought", done: (v) => v.rolesSought.length > 0 },
   { label: "Commitment", done: (v) => v.commitment !== null },
   { label: "Equity expectation", done: (v) => v.equityMax > 0 && v.equityMin <= v.equityMax },
-  { label: "LinkedIn profile URL", done: (v) => isLinkedInProfileUrl(v.linkedinUrl.trim()) },
+  { label: "LinkedIn profile URL", done: (v) => isLinkedInProfileUrl(withScheme(v.linkedinUrl)) },
   { label: "Company type", done: (v) => v.companyType !== null },
 ];
 
@@ -119,7 +121,7 @@ export function getCompleteness(values: FounderProfileValues): { percent: number
 export function getCredentials(values: FounderProfileValues, emailVerified: boolean): { label: string; done: boolean }[] {
   return [
     { label: "Verified email", done: emailVerified },
-    { label: "Public LinkedIn profile URL", done: isLinkedInProfileUrl(values.linkedinUrl.trim()) },
+    { label: "Public LinkedIn profile URL", done: isLinkedInProfileUrl(withScheme(values.linkedinUrl)) },
     { label: `Bio of ${BIO_MIN_LENGTH}+ characters and ${SKILLS_MIN}+ skills`, done: values.bio.trim().length >= BIO_MIN_LENGTH && values.skills.length >= SKILLS_MIN },
   ];
 }

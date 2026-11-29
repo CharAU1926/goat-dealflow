@@ -7,7 +7,8 @@ import { saveStartupProfile } from "@/app/actions/startup";
 import { notifyMeaningfulAction } from "@/lib/pwa";
 import { ConsentCheckbox } from "@/components/auth/auth-shell";
 import EvidenceUpload from "@/components/evidence-upload";
-import { COMPANY_TYPES } from "@/lib/founder-profile";
+import { COMPANY_TYPES, isHttpUrl } from "@/lib/founder-profile";
+import { withScheme } from "@/lib/normalize";
 import {
   ACTIVE_RAISE_CONFIRMATION,
   COMPANY_TYPE_OPTIONS,
@@ -19,6 +20,7 @@ import {
   STARTUP_EVIDENCE,
   STARTUP_STAGES,
   getStartupCompleteness,
+  isContactEmail,
   type StartupProfileField,
   type StartupProfileValues,
   type StartupStage,
@@ -27,7 +29,7 @@ import {
 type Status = "draft" | "pending_review" | "rejected";
 type StartupProfileFormProps = { userId: string; initialValues: StartupProfileValues; initialStatus: Status; reviewerNotes: string | null };
 type FieldErrors = Partial<Record<StartupProfileField, string>>;
-type TextField = "name" | "oneLiner" | "city" | "country" | "fundingSought" | "tractionSignal" | "websiteUrl" | "pitchDeckUrl" | "registrationNumber";
+type TextField = "name" | "oneLiner" | "city" | "country" | "fundingSought" | "tractionSignal" | "websiteUrl" | "pitchDeckUrl" | "legalName" | "registrationNumber" | "registrationCountry" | "contactEmail";
 type AreaField = "description" | "useOfFunds";
 
 const inputClass = "min-h-11 w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 text-sm text-white outline-none transition-colors placeholder:text-slate-600 focus:border-emerald-400/60 aria-invalid:border-rose-400/60";
@@ -57,7 +59,21 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
   function update<Field extends StartupProfileField>(field: Field, value: StartupProfileValues[Field]) {
     setValues((current) => ({ ...current, [field]: value }));
     setNotice("");
+    setError("");
     if (fieldErrors[field]) setFieldErrors((current) => ({ ...current, [field]: undefined }));
+  }
+
+  // Completes a pasted address and says what is wrong as soon as the field is left.
+  function checkField(name: TextField) {
+    if (name === "websiteUrl" || name === "pitchDeckUrl") {
+      const value = withScheme(values[name]);
+      if (value !== values[name]) update(name, value);
+      setFieldErrors((current) => ({ ...current, [name]: value === "" || isHttpUrl(value) ? undefined : "Enter a web address, e.g. your-company.com." }));
+    }
+    if (name === "contactEmail") {
+      const value = values.contactEmail.trim();
+      setFieldErrors((current) => ({ ...current, contactEmail: value === "" || isContactEmail(value) ? undefined : "Enter a valid e-mail address." }));
+    }
   }
 
   function toggleSector(sector: string) {
@@ -70,7 +86,7 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
   function chooseCompanyType(companyType: StartupProfileValues["companyType"]) {
     if (companyType === values.companyType) return;
     setValues((current) => ({ ...current, companyType, evidenceFilePath: "" }));
-    setFieldErrors((current) => ({ ...current, companyType: undefined, evidenceFilePath: undefined, registrationNumber: undefined }));
+    setFieldErrors((current) => ({ ...current, companyType: undefined, evidenceFilePath: undefined, legalName: undefined, registrationNumber: undefined, registrationCountry: undefined }));
   }
 
   async function save(intent: "draft" | "submit") {
@@ -104,7 +120,7 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
   const textField = (name: TextField, label: string, options: { placeholder?: string; maxLength?: number; inputMode?: "numeric" | "url"; hint?: string } = {}) => (
     <div>
       <label htmlFor={name} className={labelClass}>{label}</label>
-      <input id={name} value={values[name]} onChange={(event) => update(name, event.target.value)} maxLength={options.maxLength ?? 160} inputMode={options.inputMode} placeholder={options.placeholder} className={inputClass} aria-invalid={Boolean(fieldErrors[name])} />
+      <input id={name} value={values[name]} onChange={(event) => update(name, name === "fundingSought" ? event.target.value.replace(/\D/g, "").slice(0, 9) : event.target.value)} onBlur={() => checkField(name)} maxLength={options.maxLength ?? 160} inputMode={options.inputMode} placeholder={options.placeholder} className={inputClass} aria-invalid={Boolean(fieldErrors[name])} />
       {fieldErrors[name] ? <p className="mt-2 text-xs text-rose-300">{fieldErrors[name]}</p> : options.hint ? <p className="mt-2 text-xs text-slate-600">{options.hint}</p> : null}
     </div>
   );
@@ -131,7 +147,7 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
           <div className="h-full rounded-full bg-emerald-400 transition-[width] duration-300 ease-out" style={{ width: `${percent}%` }} />
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
-          {percent < 100 ? `Still needed: ${missing.join(", ")}.` : inReview ? "In the operator review queue. Saving changes keeps it in review." : "Every required field is complete. Accept the declarations to submit for review."}
+          {percent < 100 ? `Still needed: ${missing.join(", ")}.` : inReview ? "In the operator review queue. Saving changes keeps it in review." : declared ? "Everything is ready. You can submit for review." : "Every required field is complete. Accept the declarations to submit for review."}
         </p>
       </section>
 
@@ -172,7 +188,7 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
 
       <Card title="Raise and traction" description="The traction signal is shown publicly, so keep it non-financial.">
         <div className="grid gap-5 sm:grid-cols-2">
-          {textField("fundingSought", "Funding target (€)", { maxLength: 9, inputMode: "numeric", placeholder: "350000" })}
+          {textField("fundingSought", "Funding target (€)", { maxLength: 15, inputMode: "numeric", placeholder: "350000", hint: Number(values.fundingSought) > 0 ? `€${Number(values.fundingSought).toLocaleString("en-US")}` : "Whole euros." })}
           {textField("tractionSignal", "Traction signal", { maxLength: 60, placeholder: "12 pilots active", hint: "No currency symbols or revenue figures." })}
         </div>
         {areaField("useOfFunds", "Use of funds", { maxLength: 1000, rows: 4, placeholder: "How will this round be spent over the next 12–18 months?" })}
@@ -180,6 +196,7 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
           {textField("websiteUrl", "Website (optional)", { maxLength: 300, inputMode: "url", placeholder: "https://example.com" })}
           {textField("pitchDeckUrl", "Pitch deck link (optional)", { maxLength: 300, inputMode: "url", placeholder: "https://example.com/deck.pdf", hint: "A link to a PDF. Only verified investors see it." })}
         </div>
+        {textField("contactEmail", "Investor contact e-mail", { maxLength: 200, hint: "Only verified investors can get this address. Leave it empty to use your sign-in e-mail." })}
       </Card>
 
       <Card title="Company type" description="Student ventures are shown to student funds; registered companies can be shown to all verified investors.">
@@ -196,7 +213,13 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
         </div>
         {fieldErrors.companyType && <p className="text-xs text-rose-300">{fieldErrors.companyType}</p>}
 
-        {values.companyType === "registered" && textField("registrationNumber", "Registration number (HE number)", { maxLength: 60, placeholder: "HE 123456" })}
+        {values.companyType === "registered" && (
+          <div className="grid gap-5 sm:grid-cols-3">
+            {textField("legalName", "Legal name", { maxLength: 160 })}
+            {textField("registrationNumber", "Registration number (HE number)", { maxLength: 60, placeholder: "HE 123456" })}
+            {textField("registrationCountry", "Country of registration", { maxLength: 80 })}
+          </div>
+        )}
 
         {evidence && (
           <EvidenceUpload key={values.companyType} userId={userId} purpose="startup" label={evidence.label} hint={evidence.hint} pdfOnly={evidence.pdfOnly} value={values.evidenceFilePath} error={fieldErrors.evidenceFilePath} onChange={(path) => update("evidenceFilePath", path)} onBusyChange={setIsUploading} />

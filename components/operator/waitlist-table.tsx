@@ -20,7 +20,7 @@ const statusStyles: Record<WaitlistStatus, string> = {
   invited: "bg-emerald-400/15 text-emerald-200",
 };
 
-function InviteButton({ id }: { id: string }) {
+function InviteButton({ id, invited }: { id: string; invited: boolean }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -40,10 +40,10 @@ function InviteButton({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button type="button" onClick={invite} disabled={pending || message?.ok === true} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-400 px-3 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">
+      {invited ? <span className="text-xs text-slate-500">Invited</span> : <button type="button" onClick={invite} disabled={pending || message?.ok === true} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-400 px-3 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">
         {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
         Invite to Beta
-      </button>
+      </button>}
       {message && <p role={message.ok ? "status" : "alert"} className={`max-w-56 text-right text-[11px] leading-4 ${message.ok ? "text-emerald-300" : "text-rose-300"}`}>{message.text}</p>}
     </div>
   );
@@ -72,7 +72,7 @@ export function WaitlistTable({ items }: { items: WaitlistItem[] }) {
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${statusStyles[item.status]}`}>{item.status}</span>
                 {item.invitedAt && <p className="mt-1 text-[11px] text-slate-500">{item.invitedAt}</p>}
               </td>
-              <td className="px-4 py-3 text-right">{item.status === "invited" ? <span className="text-xs text-slate-500">Invited</span> : <InviteButton id={item.id} />}</td>
+              <td className="px-4 py-3 text-right"><InviteButton id={item.id} invited={item.status === "invited"} /></td>
             </tr>
           ))}
         </tbody>

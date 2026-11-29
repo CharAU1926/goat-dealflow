@@ -35,7 +35,7 @@ export default async function FounderProfilePage() {
         <div className="flex shrink-0 items-center gap-4 text-xs">
           <Link href="/founder/readiness" className="text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Readiness guide</Link>
           <Link href="/cofounders" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Find co-founders</Link>
-          <Link href="/founder/verification" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Startup verification</Link>
+          <Link href="/founder/startup" className="text-slate-400 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Startup profile</Link>
           <form action={signOut}>
             <button type="submit" className="text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">Sign out</button>
           </form>

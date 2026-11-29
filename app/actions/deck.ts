@@ -41,17 +41,37 @@ export async function passDeckDeal(input: unknown): Promise<DeckActionResult> {
   return { success: true };
 }
 
-// Testing aid on the caught-up screen: brings every passed company back into the deck.
-export async function resetPassedDeals(): Promise<DeckActionResult> {
+// Reverses a Pass or a Flag made in the deck. A deal that has moved further along the pipeline is
+// left alone.
+export async function undoDeckDecision(input: unknown): Promise<DeckActionResult> {
+  const parsed = startupInput.safeParse(input);
+  if (!parsed.success) return { success: false, error: GENERIC_ERROR };
   const session = await getInvestorSession();
   if (!session) return { success: false, error: SIGN_IN_ERROR };
 
-  const { error } = await session.supabase.from("saved_deals").delete().eq("user_id", session.user.id).eq("pipeline_status", "passed");
+  const { error } = await session.supabase.from("saved_deals").delete().eq("user_id", session.user.id).eq("startup_id", parsed.data.startupId).in("pipeline_status", ["saved", "passed"]);
+  if (error) {
+    console.error("Deck undo error:", error);
+    return { success: false, error: "We couldn't undo that. Please try again." };
+  }
+  revalidatePath("/deck");
+  revalidatePath("/pipeline");
+  return { success: true };
+}
+
+export type ResetPassedResult = { success: true; restored: number } | { success: false; error: string };
+
+// Brings every passed company back into the deck.
+export async function resetPassedDeals(): Promise<ResetPassedResult> {
+  const session = await getInvestorSession();
+  if (!session) return { success: false, error: SIGN_IN_ERROR };
+
+  const { data, error } = await session.supabase.from("saved_deals").delete().eq("user_id", session.user.id).eq("pipeline_status", "passed").select("id");
   if (error) {
     console.error("Reset passed deals error:", error);
     return { success: false, error: GENERIC_ERROR };
   }
   revalidatePath("/deck");
   revalidatePath("/pipeline");
-  return { success: true };
+  return { success: true, restored: data?.length ?? 0 };
 }

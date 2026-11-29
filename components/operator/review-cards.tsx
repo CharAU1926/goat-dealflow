@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Check, ExternalLink, FileSearch, Loader2, Pencil, X } from "lucide-react";
 import { getEvidenceSignedUrl, reviewFounderAction, reviewInvestorAction, reviewStartupAction } from "@/app/actions/operator";
 import { SCREENING_FLAG_LABELS, type ScreeningFlag } from "@/lib/screening";
@@ -29,6 +29,8 @@ export type FounderQueueItem = {
   skills: string[];
   companyTypeLabel: string;
   linkedinUrl: string | null;
+  details: [label: string, value: string][];
+  links: string[];
   submittedAt: string | null;
   flags: ScreeningFlag[];
 };
@@ -106,7 +108,7 @@ export function InvestorCard({ item }: { item: InvestorQueueItem }) {
 
       <EvidenceInspector filePath={item.evidenceFilePath} emptyMessage="No evidence document was uploaded with this application." />
 
-      <ReviewControls target="investor" approveLabel="Approve Investor" allowReject onDecide={(action, reasonCode) => reviewInvestorAction({ investorUserId: item.userId, action, reasonCode })} />
+      <ReviewControls subject={item.email} target="investor" approveLabel="Approve Investor" allowReject onDecide={(action, reasonCode) => reviewInvestorAction({ investorUserId: item.userId, action, reasonCode })} />
     </article>
   );
 }
@@ -119,8 +121,12 @@ export function FounderCard({ item }: { item: FounderQueueItem }) {
       <p className="mt-5 text-sm font-medium text-slate-200">{item.headline}</p>
       <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-400">{item.bio}</p>
       <div className="mt-4 flex flex-wrap gap-2">{item.skills.map((skill) => <span key={skill} className="rounded-md bg-white/6 px-2.5 py-1 text-xs text-slate-300">{skill}</span>)}</div>
+      <dl className="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        {item.details.map(([label, value]) => <Detail key={label} label={label}>{value}</Detail>)}
+      </dl>
+      {item.links.length > 0 && <ul className="mt-4 space-y-1 text-sm">{item.links.map((link) => <li key={link}><a href={link} target="_blank" rel="noopener noreferrer" className={linkClass}>{link}<ExternalLink size={12} /></a></li>)}</ul>}
       <p className="mt-4 text-sm">{item.linkedinUrl ? <a href={item.linkedinUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>LinkedIn profile<ExternalLink size={12} /></a> : <span className="text-slate-500">No LinkedIn profile provided</span>}</p>
-      <ReviewControls target="founder" approveLabel="Approve Profile" onDecide={(action, reasonCode) => (action === "reject" ? Promise.resolve({ success: false, error: "Founder profiles cannot be rejected." }) : reviewFounderAction({ founderUserId: item.userId, action, reasonCode }))} />
+      <ReviewControls subject={item.email} target="founder" approveLabel="Approve Profile" onDecide={(action, reasonCode) => (action === "reject" ? Promise.resolve({ success: false, error: "Founder profiles cannot be rejected." }) : reviewFounderAction({ founderUserId: item.userId, action, reasonCode }))} />
     </article>
   );
 }
@@ -136,7 +142,7 @@ export function StartupCard({ item }: { item: StartupQueueItem }) {
       </dl>
       <p className="mt-5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">{item.evidenceLabel}</p>
       <div className="-mt-3"><EvidenceInspector filePath={item.evidenceFilePath} emptyMessage="No document was uploaded with this submission." /></div>
-      <ReviewControls target="startup" approveLabel="Approve Startup" allowReject onDecide={(action, reasonCode) => reviewStartupAction({ startupId: item.startupId, action, reasonCode })} />
+      <ReviewControls subject={item.name} target="startup" approveLabel="Approve Startup" allowReject onDecide={(action, reasonCode) => reviewStartupAction({ startupId: item.startupId, action, reasonCode })} />
     </article>
   );
 }
@@ -175,12 +181,26 @@ function Detail({ label, wide, children }: { label: string; wide?: boolean; chil
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
       <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">{label}</dt>
-      <dd className="mt-1 text-slate-200">{children}</dd>
+      <dd className="mt-1 whitespace-pre-line break-words text-slate-200">{children}</dd>
     </div>
   );
 }
 
-function ReviewControls({ target, approveLabel, allowReject = false, onDecide }: { target: ReviewTarget; approveLabel: string; allowReject?: boolean; onDecide: (action: ReviewAction, reasonCode: string | null) => Promise<ReviewActionResult> }) {
+const FEEDBACK_EVENT = "review:done";
+const FEEDBACK_TEXT: Record<ReviewAction, string> = { approve: "approved", request_changes: "sent back for changes", reject: "rejected" };
+
+// A decided card leaves the queue at once, so the confirmation lives outside it.
+export function ReviewFeedback() {
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const show = (event: Event) => setMessage((event as CustomEvent<string>).detail);
+    window.addEventListener(FEEDBACK_EVENT, show);
+    return () => window.removeEventListener(FEEDBACK_EVENT, show);
+  }, []);
+  return <div aria-live="polite">{message && <p className="mb-5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-sm text-emerald-100">{message}</p>}</div>;
+}
+
+function ReviewControls({ target, subject, approveLabel, allowReject = false, onDecide }: { target: ReviewTarget; subject: string; approveLabel: string; allowReject?: boolean; onDecide: (action: ReviewAction, reasonCode: string | null) => Promise<ReviewActionResult> }) {
   const [reasonFor, setReasonFor] = useState<Exclude<ReviewAction, "approve"> | null>(null);
   const [reasonCode, setReasonCode] = useState("");
   const [pending, setPending] = useState<ReviewAction | null>(null);
@@ -190,9 +210,10 @@ function ReviewControls({ target, approveLabel, allowReject = false, onDecide }:
     setError("");
     setPending(action);
     try {
-      // On success the queue re-renders without this card, so there is nothing to reset.
+      // On success the queue re-renders without this card, so the confirmation is announced to the page.
       const response = await onDecide(action, action === "approve" ? null : reasonCode);
       if (!response.success) setError(response.error);
+      else window.dispatchEvent(new CustomEvent(FEEDBACK_EVENT, { detail: `${subject}: ${FEEDBACK_TEXT[action]}.` }));
     } catch (decisionError) {
       console.error("Review action failed", decisionError);
       setError("The decision could not be saved. Please try again.");

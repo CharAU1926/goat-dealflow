@@ -31,9 +31,10 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
   const threshold = getOpeningThreshold();
 
   // Row-level security only returns operator-approved profiles to other users (CF-9).
-  const [{ count }, { data: own }] = await Promise.all([
+  const [{ count }, { data: own }, { data: ownStartup }] = await Promise.all([
     supabase.from("cofounder_profiles").select("user_id", { count: "exact", head: true }).eq("visibility_status", "approved"),
     supabase.from("cofounder_profiles").select("visibility_status").eq("user_id", user.id).maybeSingle<{ visibility_status: string }>(),
+    supabase.from("startups").select("id").eq("owner_user_id", user.id).eq("verification_status", "verified").limit(1).maybeSingle(),
   ]);
   const approvedCount = count ?? 0;
   const isOpen = profile.role === "operator" || approvedCount >= threshold;
@@ -89,6 +90,7 @@ export default async function CofoundersPage({ searchParams }: PageProps<"/cofou
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Users size={18} /></span>
           <h2 className="mt-5 text-2xl font-semibold tracking-tight text-white">Waiting for cohort launch</h2>
           <p className="mt-2 max-w-lg text-sm leading-6 text-slate-400">Co-founder browse opens once {threshold} founder profiles are approved, so there is a real choice from day one. Share GOAT to unlock it sooner.</p>
+          {ownStartup && <p className="mt-2 max-w-lg text-sm leading-6 text-emerald-300">Your startup is already live on the investor deck. Only co-founder browse is still waiting.</p>}
           <div className="mt-6 flex items-end justify-between gap-4">
             <p className="text-3xl font-semibold tracking-tight text-white">{approvedCount}<span className="text-base font-normal text-slate-500"> of {threshold} approved founders</span></p>
           </div>

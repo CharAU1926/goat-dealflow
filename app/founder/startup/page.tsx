@@ -15,8 +15,8 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Startup profile | GOAT" };
 
 // The profile fields that are not part of `STARTUP_COLUMNS`.
-const PROFILE_COLUMNS = `${STARTUP_COLUMNS}, description, use_of_funds, website, pitch_deck_url, last_confirmed_at, is_stale`;
-type ProfileRow = StartupRow & { description: string | null; use_of_funds: string | null; website: string | null; pitch_deck_url: string | null; last_confirmed_at: string | null; is_stale: boolean };
+const PROFILE_COLUMNS = `${STARTUP_COLUMNS}, description, use_of_funds, website, pitch_deck_url, contact_email, last_confirmed_at, is_stale`;
+type ProfileRow = StartupRow & { description: string | null; use_of_funds: string | null; website: string | null; pitch_deck_url: string | null; contact_email: string | null; last_confirmed_at: string | null; is_stale: boolean };
 
 export default async function FounderStartupPage() {
   const supabase = await createClient();
@@ -29,6 +29,7 @@ export default async function FounderStartupPage() {
   const { data: row } = await supabase.from("startups").select(PROFILE_COLUMNS).eq("owner_user_id", user.id).order("created_at", { ascending: true }).limit(1).maybeSingle<ProfileRow>();
   const status = row?.verification_status ?? "draft";
   const progress = await getFounderProgress(user.id);
+  const initialValues = row ? rowToStartupProfile(row) : emptyStartupProfile;
 
   return (
     <AuthShell wide>
@@ -61,9 +62,11 @@ export default async function FounderStartupPage() {
       {status === "verified" && row ? (
         <StatusBanner tone="verified" title="Startup Verified">
           <p>{row.name} is verified and eligible for the investor deal deck. A verified startup can only be changed by the GOAT team.</p>
+          <p className="mt-2">{row.contact_email ? `Verified investors who want an introduction will e-mail ${row.contact_email}.` : "No investor contact e-mail is on file yet, so investors cannot contact you."}</p>
+          <p className="mt-3"><Link href="/cofounders" className="text-emerald-300 underline underline-offset-4">Go to co-founder discovery</Link></p>
         </StatusBanner>
       ) : (
-        <StartupProfileForm userId={user.id} initialValues={row ? rowToStartupProfile(row) : emptyStartupProfile} initialStatus={status === "pending_review" || status === "rejected" ? status : "draft"} reviewerNotes={row?.reviewer_notes ?? null} />
+        <StartupProfileForm userId={user.id} initialValues={{ ...initialValues, contactEmail: initialValues.contactEmail || (user.email ?? "") }} initialStatus={status === "pending_review" || status === "rejected" ? status : "draft"} reviewerNotes={row?.reviewer_notes ?? null} />
       )}
     </AuthShell>
   );

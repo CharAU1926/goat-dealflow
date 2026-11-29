@@ -6,9 +6,9 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { OperatorNav } from "@/components/operator/operator-nav";
 import ShareReferral, { CopyReferralLink, MarkStaleControl } from "@/components/share-referral";
 import { WaitlistTable, type WaitlistItem } from "@/components/operator/waitlist-table";
-import { FounderCard, InvestorCard, StartupCard, type FounderQueueItem, type InvestorQueueItem, type StartupQueueItem } from "@/components/operator/review-cards";
+import { FounderCard, InvestorCard, ReviewFeedback, StartupCard, type FounderQueueItem, type InvestorQueueItem, type StartupQueueItem } from "@/components/operator/review-cards";
 import { getProfile, type ProfileRow } from "@/lib/auth";
-import { COMPANY_TYPE_LABELS, isHttpUrl, isLinkedInProfileUrl, type CofounderProfileRow } from "@/lib/founder-profile";
+import { COMMITMENT_LABELS, COMPANY_TYPE_LABELS, isHttpUrl, isLinkedInProfileUrl, type CofounderProfileRow } from "@/lib/founder-profile";
 import { INVESTOR_PROFILE_COLUMNS, INVESTOR_TYPE_LABELS, type InvestorProfileRow } from "@/lib/investor-verification";
 import { COMPANY_TYPE_OPTIONS, STARTUP_COLUMNS, STARTUP_EVIDENCE, formatFunding, stageLabel, type StartupRow } from "@/lib/startups";
 import { REFERRAL_COLUMNS, conversionRate, type ReferralRow } from "@/lib/referrals";
@@ -19,6 +19,8 @@ import { WAITLIST_COLUMNS, WAITLIST_ROLES, WAITLIST_STATUSES, type WaitlistRow }
 export const metadata: Metadata = { title: "Operator review | GOAT" };
 
 type Contact = Pick<ProfileRow, "id" | "email" | "full_name">;
+
+type StartupExtra = { description: string | null; use_of_funds: string | null; website: string | null; pitch_deck_url: string | null; contact_email: string | null };
 
 // Rendered on the server so the timestamp text is identical on both sides (no hydration drift).
 const formatDate = (value: string | null) => (value ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Nicosia" }).format(new Date(value)) : null);
@@ -61,7 +63,7 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
   const [investorQueue, founderQueue, startupQueue, waitlistQueue, waitingCount, referralQueue] = await Promise.all([
     supabase.from("investor_profiles").select(INVESTOR_PROFILE_COLUMNS).eq("verification_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<InvestorProfileRow[]>(),
     supabase.from("cofounder_profiles").select("*").eq("visibility_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<CofounderProfileRow[]>(),
-    supabase.from("startups").select(STARTUP_COLUMNS).eq("verification_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<StartupRow[]>(),
+    supabase.from("startups").select(`${STARTUP_COLUMNS}, description, use_of_funds, website, pitch_deck_url, contact_email`).eq("verification_status", "pending_review").order("submitted_at", { ascending: true }).overrideTypes<(StartupRow & StartupExtra)[]>(),
     tab === "waitlist" ? waitlistQuery.overrideTypes<WaitlistRow[]>() : Promise.resolve({ data: [] as WaitlistRow[], error: null }),
     supabase.from("waitlist").select("id", { count: "exact", head: true }).neq("status", "invited"),
     tab === "share" ? supabase.from("referrals").select(REFERRAL_COLUMNS).order("created_at", { ascending: false }).overrideTypes<ReferralRow[]>() : Promise.resolve({ data: [] as ReferralRow[], error: null }),
@@ -113,6 +115,14 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
     skills: row.skills ?? [],
     companyTypeLabel: row.company_type === "student" || row.company_type === "registered" ? COMPANY_TYPE_LABELS[row.company_type] : "Company type not set",
     linkedinUrl: row.linkedin_url && isLinkedInProfileUrl(row.linkedin_url) ? row.linkedin_url : null,
+    details: [
+      ["Location", row.location || "Not provided"],
+      ["Role(s) sought", (row.roles_sought ?? []).join(", ") || "Not provided"],
+      ["Commitment", row.commitment === "full_time" || row.commitment === "part_time" ? COMMITMENT_LABELS[row.commitment] : "Not provided"],
+      ["Equity expectation", row.equity_max ? `${row.equity_min ?? 0}% – ${row.equity_max}%` : "Not provided"],
+      ["Languages", (row.languages ?? []).join(", ") || "Not provided"],
+    ],
+    links: [row.github_url, row.portfolio_url].filter((url): url is string => Boolean(url && isHttpUrl(url))),
     submittedAt: formatDate(row.submitted_at),
     flags: parseScreeningFlags(row.screening_flags),
   }));
@@ -133,6 +143,11 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
       ...(row.company_type === "registered"
         ? ([["Legal name", row.legal_name ?? "Not provided"], ["Registration number", row.registration_number ?? "Not provided"], ["Country", row.registration_country ?? "Not provided"]] satisfies [string, string][])
         : []),
+      ["Description", row.description || "Not provided"],
+      ["Use of funds", row.use_of_funds || "Not provided"],
+      ["Website", row.website || "Not provided"],
+      ["Pitch deck link", row.pitch_deck_url || "Not provided"],
+      ["Investor contact e-mail", row.contact_email || "Not provided"],
       ["Declarations", row.safe_claims_declared_at && row.active_raise_confirmed_at ? "Safe claims and active raise confirmed" : "Missing"],
     ],
     evidenceLabel: row.company_type ? STARTUP_EVIDENCE[row.company_type].label : "Evidence",
@@ -184,6 +199,8 @@ export default async function OperatorReviewPage({ searchParams }: PageProps<"/o
       )}
 
       {(tab === "founders" || tab === "startups") && flaggedCount[tab] > 0 && <p className="mb-5 text-xs text-amber-200">{flaggedCount[tab]} of {tabs.find(({ key }) => key === tab)?.count} submissions have automated screening flags. Flags are advisory; review the details before deciding.</p>}
+
+      <ReviewFeedback />
 
       <div className="space-y-5">
         {tab === "share" && (

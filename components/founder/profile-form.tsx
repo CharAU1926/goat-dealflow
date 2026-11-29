@@ -21,7 +21,11 @@ import {
   type FounderProfileField,
   type FounderProfileValues,
   type ProfileStatus,
+  LINKEDIN_MESSAGE,
+  isHttpUrl,
+  isLinkedInProfileUrl,
 } from "@/lib/founder-profile";
+import { withScheme } from "@/lib/normalize";
 
 type FounderProfileFormProps = { initialValues: FounderProfileValues; initialStatus: ProfileStatus; email: string; emailVerified: boolean };
 
@@ -61,6 +65,7 @@ export default function FounderProfileForm({ initialValues, initialStatus, email
   function update<Field extends FounderProfileField>(field: Field, value: FounderProfileValues[Field]) {
     setValues((current) => ({ ...current, [field]: value }));
     setNotice("");
+    setError("");
     if (fieldErrors[field]) setFieldErrors((current) => ({ ...current, [field]: undefined }));
   }
 
@@ -68,6 +73,15 @@ export default function FounderProfileForm({ initialValues, initialStatus, email
     const selected = values[field] as string[];
     const next = selected.includes(item) ? selected.filter((value) => value !== item) : [...selected, item];
     update(field, next as FounderProfileValues[Field]);
+  }
+
+  // Completes a pasted address ("linkedin.com/in/you") and says what is wrong as soon as the field is left.
+  function checkLink(field: "linkedinUrl" | "githubUrl" | "portfolioUrl") {
+    const value = withScheme(values[field]);
+    if (value !== values[field]) update(field, value);
+    const valid = value === "" || (field === "linkedinUrl" ? isLinkedInProfileUrl(value) : isHttpUrl(value, field === "githubUrl" ? ["github.com"] : undefined));
+    const message = field === "linkedinUrl" ? LINKEDIN_MESSAGE : field === "githubUrl" ? "Enter your GitHub address, e.g. github.com/you." : "Enter a web address, e.g. your-site.com.";
+    setFieldErrors((current) => ({ ...current, [field]: valid ? undefined : message }));
   }
 
   function addLanguage(language: string) {
@@ -217,14 +231,14 @@ export default function FounderProfileForm({ initialValues, initialStatus, email
 
       <Card title="Links">
         <Field label="LinkedIn URL" htmlFor="linkedinUrl" error={fieldErrors.linkedinUrl}>
-          <input id="linkedinUrl" type="url" inputMode="url" value={values.linkedinUrl} onChange={(event) => update("linkedinUrl", event.target.value)} placeholder="https://www.linkedin.com/in/you" className={inputClass} aria-invalid={Boolean(fieldErrors.linkedinUrl)} />
+          <input id="linkedinUrl" type="url" inputMode="url" value={values.linkedinUrl} onChange={(event) => update("linkedinUrl", event.target.value)} onBlur={() => checkLink("linkedinUrl")} placeholder="https://www.linkedin.com/in/you" className={inputClass} aria-invalid={Boolean(fieldErrors.linkedinUrl)} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="GitHub URL" optional htmlFor="githubUrl" error={fieldErrors.githubUrl}>
-            <input id="githubUrl" type="url" inputMode="url" value={values.githubUrl} onChange={(event) => update("githubUrl", event.target.value)} placeholder="https://github.com/you" className={inputClass} aria-invalid={Boolean(fieldErrors.githubUrl)} />
+            <input id="githubUrl" type="url" inputMode="url" value={values.githubUrl} onChange={(event) => update("githubUrl", event.target.value)} onBlur={() => checkLink("githubUrl")} placeholder="https://github.com/you" className={inputClass} aria-invalid={Boolean(fieldErrors.githubUrl)} />
           </Field>
           <Field label="Portfolio" optional htmlFor="portfolioUrl" error={fieldErrors.portfolioUrl}>
-            <input id="portfolioUrl" type="url" inputMode="url" value={values.portfolioUrl} onChange={(event) => update("portfolioUrl", event.target.value)} placeholder="https://your-site.com" className={inputClass} aria-invalid={Boolean(fieldErrors.portfolioUrl)} />
+            <input id="portfolioUrl" type="url" inputMode="url" value={values.portfolioUrl} onChange={(event) => update("portfolioUrl", event.target.value)} onBlur={() => checkLink("portfolioUrl")} placeholder="https://your-site.com" className={inputClass} aria-invalid={Boolean(fieldErrors.portfolioUrl)} />
           </Field>
         </div>
       </Card>

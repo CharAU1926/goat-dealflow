@@ -61,7 +61,7 @@ export default async function DealDeckPage() {
       </div>
       <InvestorStepper />
       <InvestorNav current="/deck" />
-      <DeckTriage initialDeals={deals} loadError={Boolean(error)} />
+      <DeckTriage initialDeals={deals} loadError={Boolean(error)} hasHistory={seenIds.length > 0} />
     </AuthShell>
   );
 }

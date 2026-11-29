@@ -51,8 +51,8 @@ export default async function CampaignDeckPage({ params }: PageProps<"/d/[campai
     <AuthShell wide>
       <div className="mb-8 mt-4">
         <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300">Investor deal deck</p>
-        <h1 className="text-3xl font-semibold tracking-tight text-white">Three verified companies. Thirty seconds each.</h1>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Pass on what does not fit and flag what does. Flagged deals are saved to your account.</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-white">{deals.length > 0 ? "Verified companies. Thirty seconds each." : "The next deck is on its way."}</h1>
+        {deals.length > 0 && <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Pass on what does not fit and flag what does. Flagged deals are saved to your account.</p>}
       </div>
       <DealDeck deals={deals} campaign={campaign} />
       <p className="mt-8 text-xs leading-5 text-slate-600">{DISCLAIMER}</p>

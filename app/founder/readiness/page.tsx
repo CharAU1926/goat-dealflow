@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
-import ReadinessChecklist from "@/components/founder/readiness-checklist";
+import ReadinessChecklist, { type ReadinessItem } from "@/components/founder/readiness-checklist";
+import { signOut } from "@/app/actions/auth";
 import { FounderStepper } from "@/components/founder/founder-stepper";
 import { destinationForRole, getProfile } from "@/lib/auth";
+import { getFounderProgress } from "@/lib/progress";
+import { STARTUP_COLUMNS, getStartupCompleteness, rowToStartupProfile, type StartupRow } from "@/lib/startups";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Investor Deck readiness | GOAT" };
@@ -28,17 +31,38 @@ export default async function FounderReadinessPage() {
   const profile = await getProfile(supabase, user.id);
   if (profile?.role !== "founder") redirect(destinationForRole(profile?.role ?? null));
 
+  const [progress, { data: startup }] = await Promise.all([
+    getFounderProgress(user.id),
+    supabase.from("startups").select(`${STARTUP_COLUMNS}, description, use_of_funds`).eq("owner_user_id", user.id).order("created_at", { ascending: true }).limit(1).maybeSingle<StartupRow & { description: string | null; use_of_funds: string | null }>(),
+  ]);
+
+  // Ticked from what is actually saved, so the list always matches the founder's real position.
+  const done: ReadinessItem[] = [];
+  if (progress.profileStatus === "pending_review" || progress.profileStatus === "approved") done.push("profile");
+  if (startup) {
+    const missing = getStartupCompleteness(rowToStartupProfile(startup)).fieldErrors;
+    if (!missing.companyType) done.push("company");
+    if (!missing.name && !missing.oneLiner && !missing.sectors && !missing.city && !missing.country && !missing.fundingSought) done.push("fields");
+    if (!missing.tractionSignal) done.push("traction");
+    if (!missing.evidenceFilePath) done.push("evidence");
+    if (startup.safe_claims_declared_at && startup.active_raise_confirmed_at) done.push("declarations");
+    if (startup.verification_status === "pending_review" || startup.verification_status === "verified") done.push("submitted");
+  }
+
   return (
     <AuthShell wide>
       <div className="mb-8 mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300">Readiness</p>
           <h1 className="text-3xl font-semibold tracking-tight text-white">Get ready for the Investor Deck.</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Everything the GOAT team checks before a startup goes live, in one place. Tick items off as you go; the list is only a guide for this visit.</p>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Everything the GOAT team checks before a startup goes live, in one place. The checklist updates from what you have saved.</p>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-xs">
           <Link href="/founder/profile" className={linkClass}>Founder profile</Link>
           <Link href="/founder/startup" className={linkClass}>Startup profile</Link>
+          <form action={signOut}>
+            <button type="submit" className={linkClass}>Sign out</button>
+          </form>
         </div>
       </div>
 
@@ -79,7 +103,7 @@ export default async function FounderReadinessPage() {
         </Card>
       </div>
 
-      <ReadinessChecklist />
+      <ReadinessChecklist done={done} />
     </AuthShell>
   );
 }

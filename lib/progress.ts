@@ -54,13 +54,13 @@ export function founderSteps(progress: FounderProgress): StepperStep[] {
     },
     {
       label: "Startup listing",
-      detail: phase === "startup" ? "Register your startup" : phase === "startup_review" ? "In review" : phase === "active" ? "Verified" : "Unlocks after approval",
+      detail: phase === "startup" ? "Register your startup" : phase === "startup_review" ? "In review" : phase === "active" ? "Verified" : progress.startupStatus === "pending_review" ? "Submitted" : "You can start a draft now",
       state: phase === "startup" ? "current" : phase === "startup_review" ? "review" : phase === "active" ? "done" : "upcoming",
       href: "/founder/startup",
     },
     {
-      label: "Directory & investor deck",
-      detail: phase === "active" ? "Live" : "Unlocks after approval",
+      label: "Investor deck & directory",
+      detail: phase === "active" ? "Your startup is live" : "Unlocks after approval",
       state: phase === "active" ? "done" : "upcoming",
       href: phase === "active" ? "/cofounders" : null,
     },

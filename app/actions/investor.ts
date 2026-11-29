@@ -43,6 +43,13 @@ export async function submitInvestorVerification(formData: unknown): Promise<Sub
     if (!exists) return uploadError;
   }
 
+  // The operator review card and the introduction e-mail both use this name.
+  const { error: nameError } = await supabase.from("profiles").update({ full_name: values.fullName }).eq("id", user.id);
+  if (nameError) {
+    console.error("Investor name save error:", nameError);
+    return { success: false, error: "We couldn't save your name. Please try again." };
+  }
+
   // Only an operator can move an application past "pending_review"; the database enforces that too.
   const { error } = await supabase.from("investor_profiles").upsert({
     user_id: user.id,

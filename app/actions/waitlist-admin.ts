@@ -37,20 +37,21 @@ export async function inviteWaitlistEntry(input: { id: string }): Promise<Invite
 
   // An existing account cannot be invited again, but it can still sign in once approved.
   const alreadyRegistered = inviteError?.status === 422 || /already.*(registered|exists)/i.test(inviteError?.message ?? "");
-  if (inviteError && !alreadyRegistered) {
-    console.error("Waitlist invite error:", inviteError);
-    return { success: false, error: `The invite email could not be sent: ${inviteError.message}` };
-  }
+  // Access is granted even when the email fails: the person can still create a password on /login.
+  const emailFailed = Boolean(inviteError) && !alreadyRegistered;
+  if (emailFailed) console.error("Waitlist invite email error:", inviteError);
 
   const { data, error } = await supabase.from("waitlist").update({ status: "invited", invited_at: new Date().toISOString() }).eq("id", entry.id).neq("status", "invited").select("id");
   if (error || !data?.length) {
     console.error("Waitlist update error:", error);
-    return { success: false, error: error?.message ?? "The invite was sent, but the entry could not be marked as invited. Refresh and check." };
+    return { success: false, error: error?.message ?? "The entry could not be marked as invited. Refresh and check." };
   }
 
   revalidatePath("/operator/review");
   return {
     success: true,
-    message: alreadyRegistered ? `${entry.email} already has an account. They are approved and can sign in now.` : `Invite email sent to ${entry.email}.`,
+    message: emailFailed
+      ? `Access granted, but the invite email to ${entry.email} did not send. Ask them to open /login and choose "Create your password".`
+      : alreadyRegistered ? `${entry.email} already has an account. They are approved and can sign in now.` : `Invite email sent to ${entry.email}.`,
   };
 }

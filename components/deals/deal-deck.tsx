@@ -119,6 +119,7 @@ export default function DealDeck({ deals, campaign }: { deals: StartupTeaser[]; 
           <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-400 text-slate-950"><Check size={18} strokeWidth={3} /></div>
           <h2 className="text-2xl font-semibold tracking-tight text-white">{deals.length > 0 ? "You have seen every deal in this deck." : "New deals are being verified."}</h2>
           <p className="mt-3 text-sm leading-6 text-slate-400">{deals.length > 0 ? "Sign in to keep your flagged deals and get verified for full company details." : "Every company is checked by a GOAT operator before it appears here. Sign in to be first to see the next deck."}</p>
+          {deals.length === 0 && <Link href="/#waitlist" className="mr-4 mt-7 inline-flex items-center rounded-md border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-200 transition-colors hover:border-white/30">Request access</Link>}
           <Link href="/login" className="mt-7 inline-flex items-center gap-2 rounded-md bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-300">Sign in to GOAT <ArrowUpRight size={15} /></Link>
           {deals.length > 0 && <button type="button" onClick={() => setCurrentIndex(0)} className="mt-5 block text-xs text-slate-500 underline decoration-slate-700 underline-offset-4 transition-colors hover:text-emerald-300">View the deck again</button>}
         </div>

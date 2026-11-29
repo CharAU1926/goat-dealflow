@@ -125,6 +125,7 @@ export default function InterestControls({ userId, name, state, canExpress, fill
 
 export function ShareButton() {
   const [copied, setCopied] = useState(false);
+  const [manualUrl, setManualUrl] = useState("");
 
   async function share() {
     const url = window.location.origin;
@@ -135,10 +136,16 @@ export function ShareButton() {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2500);
       }
-    } catch {
-      // The share sheet was dismissed, or clipboard access was refused: nothing to report.
+    } catch (shareError) {
+      // Dismissing the share sheet needs no message; a refused clipboard shows the link to copy by hand.
+      if (!(shareError instanceof DOMException && shareError.name === "AbortError")) setManualUrl(url);
     }
   }
 
-  return <button type="button" onClick={share} className={primaryButton}>{copied ? <Check size={14} strokeWidth={3} /> : <Send size={14} />}{copied ? "Link copied" : "Share GOAT"}</button>;
+  return (
+    <>
+      <button type="button" onClick={share} className={primaryButton}>{copied ? <Check size={14} strokeWidth={3} /> : <Send size={14} />}{copied ? "Link copied" : "Share GOAT"}</button>
+      {manualUrl && <p role="status" className="select-all break-all text-xs text-slate-300">Copy this link: {manualUrl}</p>}
+    </>
+  );
 }

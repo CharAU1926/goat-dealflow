@@ -2,20 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "framer-motion";
 import { ArrowUpRight, Bookmark, Check, Loader2, RotateCcw, SlidersHorizontal, X } from "lucide-react";
-import { flagDeckDeal, passDeckDeal, resetPassedDeals, type DeckActionResult } from "@/app/actions/deck";
+import { flagDeckDeal, passDeckDeal, resetPassedDeals, undoDeckDecision, type DeckActionResult, type ResetPassedResult } from "@/app/actions/deck";
 import { formatFunding, stageLabel, type StartupTeaser } from "@/lib/startups";
 import { cardVariants, flashVariants, isDeckKeyEvent, swipeDecision, type SwipeDirection } from "@/lib/swipe";
 
-type Toast = { id: number; kind: "success" | "error"; text: string };
+type Toast = { id: number; kind: "success" | "error"; text: string; undo?: StartupTeaser; saved?: boolean };
 
-export default function DeckTriage({ initialDeals, loadError }: { initialDeals: StartupTeaser[]; loadError: boolean }) {
-  const [queue, setQueue] = useState(initialDeals);
-  const [total] = useState(initialDeals.length);
+export default function DeckTriage({ initialDeals, loadError, hasHistory }: { initialDeals: StartupTeaser[]; loadError: boolean; hasHistory: boolean }) {
+  // Companies decided in this visit. The queue is derived from the server's list, so restored
+  // companies appear as soon as the server sends them again.
+  const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
+  const queue = initialDeals.filter((candidate) => !decided.has(candidate.id));
+  const total = queue.length + decided.size;
   const [direction, setDirection] = useState<SwipeDirection>("pass");
-  const router = useRouter();
   const [resetting, setResetting] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<number | null>(null);
@@ -25,27 +26,47 @@ export default function DeckTriage({ initialDeals, loadError }: { initialDeals: 
 
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
 
-  function notify(kind: Toast["kind"], text: string) {
+  function notify(kind: Toast["kind"], text: string, extra: Pick<Toast, "undo" | "saved"> = {}) {
     if (timer.current) window.clearTimeout(timer.current);
     counter.current += 1;
-    setToast({ id: counter.current, kind, text });
-    timer.current = window.setTimeout(() => setToast(null), 3200);
+    setToast({ id: counter.current, kind, text, ...extra });
+    timer.current = window.setTimeout(() => setToast(null), extra.undo ? 7000 : 3200);
   }
+
+  const setDecision = (id: string, isDecided: boolean) =>
+    setDecided((current) => {
+      const next = new Set(current);
+      if (isDecided) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   // Animates the card out immediately and records in the background; a failure puts the card back on top.
   function triage(deal: StartupTeaser, kind: SwipeDirection) {
     if (locked.current) return;
     locked.current = true;
     setDirection(kind);
-    setQueue((current) => current.filter((candidate) => candidate.id !== deal.id));
-    notify("success", kind === "flag" ? "Saved to Pipeline" : "Passed");
+    setDecision(deal.id, true);
+    setToast(null);
     (kind === "flag" ? flagDeckDeal : passDeckDeal)({ startupId: deal.id })
       .catch((): DeckActionResult => ({ success: false, error: "Something went wrong. Please try again." }))
       .then((result) => {
-        if (result.success) return;
-        setQueue((current) => (current.some((candidate) => candidate.id === deal.id) ? current : [deal, ...current]));
+        if (result.success) {
+          // Undo is offered only once the decision is stored, so it cannot race the save.
+          notify("success", kind === "flag" ? "Saved to Pipeline" : `Passed on ${deal.name}`, { undo: deal, saved: kind === "flag" });
+          return;
+        }
+        setDecision(deal.id, false);
         notify("error", result.error);
       });
+  }
+
+  async function undo(deal: StartupTeaser) {
+    setToast(null);
+    const result = await undoDeckDecision({ startupId: deal.id }).catch((): DeckActionResult => ({ success: false, error: "We couldn't undo that. Please try again." }));
+    if (!result.success) return notify("error", result.error);
+    setDecision(deal.id, false);
+    notify("success", `${deal.name} is back in your deck`);
   }
 
   const deal = queue[0];
@@ -68,13 +89,15 @@ export default function DeckTriage({ initialDeals, loadError }: { initialDeals: 
 
   async function resetPassed() {
     setResetting(true);
-    const result = await resetPassedDeals().catch((): DeckActionResult => ({ success: false, error: "Something went wrong. Please try again." }));
+    const result = await resetPassedDeals().catch((): ResetPassedResult => ({ success: false, error: "Something went wrong. Please try again." }));
     setResetting(false);
-    if (result.success) router.refresh();
-    else notify("error", result.error);
+    if (!result.success) return notify("error", result.error);
+    setDecided(new Set());
+    notify("success", result.restored === 0 ? "You haven't passed on any companies" : `${result.restored} passed ${result.restored === 1 ? "company" : "companies"} restored`);
   }
 
   const done = total - queue.length;
+  const nothingMatched = total === 0 && !hasHistory;
 
   return (
     <div>
@@ -98,8 +121,8 @@ export default function DeckTriage({ initialDeals, loadError }: { initialDeals: 
         ) : (
           <motion.section key="caught-up" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-dashed border-white/15 p-10 text-center">
             <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300"><Check size={18} aria-hidden /></span>
-            <h2 className="mt-4 text-xl font-semibold text-white">You&rsquo;re caught up on your mandate</h2>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-400">There are no new matching companies right now. Widen your filters to see more, or review what you&rsquo;ve saved.</p>
+            <h2 className="mt-4 text-xl font-semibold text-white">{nothingMatched ? "No companies match your mandate yet" : "You’re caught up on your mandate"}</h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-400">{nothingMatched ? "No live company fits your current filters. Widen them, or check back when new companies are verified." : "There are no new matching companies right now. Widen your filters to see more, or review what you’ve saved."}</p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Link href="/investor/mandate" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-400 px-4 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-300"><SlidersHorizontal size={14} aria-hidden />Widen filters</Link>
               <Link href="/pipeline" className="inline-flex min-h-10 items-center rounded-lg border border-white/15 px-4 text-xs font-medium text-slate-200 transition-colors hover:border-white/30 hover:text-white">Open pipeline</Link>
@@ -114,7 +137,8 @@ export default function DeckTriage({ initialDeals, loadError }: { initialDeals: 
           <div key={toast.id} role="status" className={`pointer-events-auto flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-xl shadow-black/40 backdrop-blur ${toast.kind === "success" ? "border-emerald-400/30 bg-slate-900/95 text-emerald-200" : "border-rose-400/30 bg-slate-900/95 text-rose-200"}`}>
             {toast.kind === "success" ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}
             {toast.text}
-            {toast.kind === "success" && toast.text.startsWith("Saved") && <Link href="/pipeline" className="ml-1 underline decoration-emerald-300/40 underline-offset-2 hover:text-white">View</Link>}
+            {toast.saved && <Link href="/pipeline" className="ml-1 underline decoration-emerald-300/40 underline-offset-2 hover:text-white">View</Link>}
+            {toast.undo && <button type="button" onClick={() => undo(toast.undo!)} className="ml-1 font-semibold underline underline-offset-2 hover:text-white">Undo</button>}
           </div>
         )}
       </div>
