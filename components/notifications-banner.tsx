@@ -16,6 +16,8 @@ export async function NotificationsBanner() {
     .select("id, message")
     .eq("user_id", user.id)
     .is("read_at", null)
+    // Investor-contact rows share this table and carry no message.
+    .not("message", "is", null)
     .order("created_at", { ascending: false })
     .limit(5)
     .overrideTypes<NotificationItem[]>();
