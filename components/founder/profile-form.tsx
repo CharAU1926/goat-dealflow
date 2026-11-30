@@ -107,8 +107,6 @@ export default function FounderProfileForm({ initialValues, initialStatus, email
       if (intent === "submit") {
         notifyMeaningfulAction(); // PRD v1.6 §7: offer install after a submission.
         router.push("/founder"); // the progress router shows the "under review" screen
-      } else {
-        router.refresh(); // keep the progress bar in step with the saved state
       }
     } catch (submissionError) {
       console.error("Founder profile save failed", submissionError);

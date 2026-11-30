@@ -25,7 +25,13 @@ export async function proxy(request: NextRequest) {
       console.error("Referral visit tracking failed:", error);
     }
   }
-  if (pathname === "/") return response;
+  if (pathname === "/") {
+    // When an attempt has expired, Supabase cannot tell where it started and returns it to the home page
+    // with only an error code. Send those to the sign-in page, which explains what happened.
+    const code = request.nextUrl.searchParams.get("error_code");
+    if (!code) return response;
+    return NextResponse.redirect(new URL(`/login?error=${code === "otp_expired" ? "link" : "expired"}`, request.url));
+  }
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {

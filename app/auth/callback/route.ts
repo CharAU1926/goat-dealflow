@@ -15,12 +15,13 @@ export async function GET(request: NextRequest) {
   // PKCE code from Google OAuth or the default magic-link email; token_hash covers custom email templates.
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) return loginError("link");
+    if (error) return loginError(error.code?.startsWith("flow_state") ? "expired" : "link");
   } else if (tokenHash && type) {
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
     if (error) return loginError("link");
   } else {
-    return loginError(searchParams.has("error") ? "link" : "auth");
+    if (!searchParams.has("error")) return loginError("auth");
+    return loginError(searchParams.get("error_code") === "otp_expired" ? "link" : "expired");
   }
 
   const { data: { user } } = await supabase.auth.getUser();

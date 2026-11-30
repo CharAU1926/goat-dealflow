@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { ArrowUpRight, Check, Loader2, LockKeyhole, Mail } from "lucide-react";
 import { createPasswordAccount, requestMagicLink, signInWithGoogle, signInWithPassword } from "@/app/actions/auth";
 import { AgeGateLabel, ConsentCheckbox } from "@/components/auth/auth-shell";
@@ -8,6 +9,17 @@ import { AgeGateLabel, ConsentCheckbox } from "@/components/auth/auth-shell";
 type LoginFormProps = { next: string | null; initialError: string; flag?: { startupId: string; campaign: string | null }; heading?: string; intro?: string };
 
 const RESEND_COOLDOWN = 60;
+
+// A Server Action that redirects rejects its promise with a Next.js control-flow error. The router has
+// already started the navigation, so it must not be reported as a failed sign-in.
+function isRedirect(error: unknown) {
+  try {
+    unstable_rethrow(error);
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 export default function LoginForm({ next, initialError, flag, heading = "Sign in to GOAT", intro = "Sign in with your password, a one-time email link, or Google." }: LoginFormProps) {
   const [mode, setMode] = useState<"password" | "link" | "create">("password");
@@ -27,6 +39,13 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
+  // Coming back from Google with the browser's Back button can restore the page mid-redirect.
+  useEffect(() => {
+    const unlock = (event: PageTransitionEvent) => { if (event.persisted) setPending(null); };
+    window.addEventListener("pageshow", unlock);
+    return () => window.removeEventListener("pageshow", unlock);
+  }, []);
+
   const locked = !ageConfirmed || pending !== null;
   const consent = { ageConfirmed, marketingOptIn, next, flag };
 
@@ -40,6 +59,7 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
         setPending(null);
       }
     } catch (submissionError) {
+      if (isRedirect(submissionError)) return;
       console.error("Google sign-in failed", submissionError);
       setError("Google sign-in is unavailable right now. Please use an email link instead.");
       setPending(null);
@@ -68,6 +88,7 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
         setPending(null);
       }
     } catch (submissionError) {
+      if (isRedirect(submissionError)) return;
       console.error("Password sign-in failed", submissionError);
       setError("We couldn't sign you in. Please try again.");
       setPending(null);
@@ -98,6 +119,7 @@ export default function LoginForm({ next, initialError, flag, heading = "Sign in
         setPending(null);
       }
     } catch (submissionError) {
+      if (isRedirect(submissionError)) return;
       console.error("Create password failed", submissionError);
       setError("We couldn't create your account. Please try again.");
       setPending(null);

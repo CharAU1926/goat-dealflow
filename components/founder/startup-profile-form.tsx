@@ -106,8 +106,6 @@ export default function StartupProfileForm({ userId, initialValues, initialStatu
       if (intent === "submit") {
         notifyMeaningfulAction(); // PRD v1.6 §7: offer install after a submission.
         router.push("/founder");
-      } else {
-        router.refresh();
       }
     } catch (saveError) {
       console.error("Startup profile save failed", saveError);

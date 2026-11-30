@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
@@ -96,5 +97,6 @@ export async function saveStartupProfile(input: unknown, intent: unknown): Promi
 
   if (submitting) await screenStartup({ userId: user.id, email: user.email ?? profile.email ?? null, name: values.name, oneLiner: values.oneLiner, description: values.description, useOfFunds: values.useOfFunds, tractionSignal: values.tractionSignal, website: values.websiteUrl, pitchDeckUrl: values.pitchDeckUrl, evidenceFilePath: values.evidenceFilePath });
 
+  revalidatePath("/founder", "layout"); // keeps the progress bar in step with what was just saved
   return { success: true, status };
 }

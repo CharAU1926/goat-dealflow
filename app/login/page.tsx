@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: "Sign in | GOAT" };
 
 const errorMessages: Record<string, string> = {
   link: "That sign-in link is invalid or has expired. Request a new one below.",
+  expired: "Your sign-in timed out or was cancelled. Please try again.",
   beta: CLOSED_BETA_MESSAGE,
   auth: "We couldn't sign you in. Please try again.",
 };

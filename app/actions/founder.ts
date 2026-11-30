@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
@@ -78,5 +79,6 @@ export async function saveFounderProfile(input: unknown, intent: unknown): Promi
   const { error: profileError } = await supabase.from("profiles").update({ full_name: values.fullName || null }).eq("id", user.id);
   if (profileError) console.error("Profile name update error:", profileError);
 
+  revalidatePath("/founder", "layout"); // keeps the progress bar in step with what was just saved
   return { success: true, status };
 }
